@@ -59,12 +59,11 @@ class Board:
         self.place_players(config.INITIAL_SETUP)
 
     def place_players(self, setup):
-        """Put players on the board from a {team: [{"actions", "position"}, ...]} dict.
+        """Put players on the board from a {team: [{"slots", "position"}, ...]} dict.
         An entry can also give "facing" and "role" ("goalkeeper")."""
         for team, entries in setup.items():
             for entry in entries:
-                actions = list(entry["actions"])
-                actions += [a for a in config.DEFAULT_ACTIONS if a not in actions]
+                actions = entry_actions(entry)
                 facing = entry.get("facing", config.TEAM_FACING[team])
                 role = entry.get("role", "outfield")
                 self.tiles[entry["position"]].player = Player(team, actions, facing, role)
@@ -117,3 +116,29 @@ class Board:
     def move_player(self, from_tile, to_tile):
         to_tile.player = from_tile.player
         from_tile.player = None
+
+
+DEFAULT_BASE = ["reposition", "pass", "shoot", "turn"]
+DEFAULT_KEEPER_BASE = ["reposition", "pass", "throw", "turn"]
+
+
+def base_actions(entry):
+    """The actions a player always has: config.KEEPER_BASE_ACTIONS for a
+    goalkeeper, config.BASE_ACTIONS for anyone else."""
+    if entry.get("role") == "goalkeeper":
+        return getattr(config, "KEEPER_BASE_ACTIONS", DEFAULT_KEEPER_BASE)
+    return getattr(config, "BASE_ACTIONS", DEFAULT_BASE)
+
+
+def entry_actions(entry):
+    """Every action of the player an INITIAL_SETUP entry describes, in button
+    order: their base actions, then what's in their "slots". An old-style
+    entry with an "actions" list (and no "slots") uses that list, plus any
+    config.DEFAULT_ACTIONS, as it used to."""
+    if "slots" not in entry and "actions" in entry:
+        names = list(entry["actions"])
+        names += [a for a in getattr(config, "DEFAULT_ACTIONS", []) if a not in names]
+        return names
+    names = list(base_actions(entry))
+    names += [name for name in entry.get("slots", []) if name not in names]
+    return names

@@ -440,7 +440,8 @@ def passing_options(board, carrier_tile, occupied=None):
     the carrier could kick the ball to next with one of their own actions,
     either where the teammate stands or after the teammate's free step to an
     empty tile next to them. The value is the chance the ball gets through
-    (1 for a lofted ball, otherwise the chance no opponent intercepts it),
+    (for a lofted ball the chance it doesn't miss the target, otherwise the
+    chance no opponent intercepts it),
     halved if an opponent stands next to the receiver (they'd be trapped).
     Paths blocked by an opponent don't count."""
     player = carrier_tile.player
@@ -475,7 +476,7 @@ def passing_options(board, carrier_tile, occupied=None):
                 continue
             mate, stepped = receivers[coord]
             if lofted:
-                value = 1.0
+                value = 1.0 - config.LOFTED_MISS_CHANCE
             elif path_blocked(board, player, carrier_tile.coord, coord):
                 continue
             else:
@@ -700,7 +701,8 @@ def positioning_step(game):
 def move_branches(game, move):
     """[(probability, rolls)] for every way the move can turn out in game:
     a tackle by moving across the carrier, tackles by opponents the carrier
-    goes past, interceptions, a shot and the keeper's save. [(1.0, [])] if it
+    goes past, interceptions, a lofted ball missing the target, a shot and
+    the keeper's save. [(1.0, [])] if it
     rolls no dice. Pass the rolls (via a scripted roll function) to reproduce
     a branch exactly."""
     if move == END_TURN:
@@ -733,8 +735,10 @@ def may_roll(action_name):
         return True
     if ("self" in action or action.get("shove")) and any(config.TACKLE_CHANCE.values()):
         return True             # moving across the carrier, or past opponents with the ball
-    if action.get("lofted") or action.get("ball") == WITH_PLAYER:
+    if action.get("ball") == WITH_PLAYER:
         return False
+    if action.get("lofted"):
+        return "ball" in action and config.LOFTED_MISS_CHANCE > 0     # missing the target
     return "ball" in action and config.INTERCEPT_CHANCE > 0
 
 

@@ -252,6 +252,10 @@ class RulesScreen(Screen):
             config.INTERCEPT_CHANCE = v
             settings.changed()
 
+        def miss_setter(v):
+            config.LOFTED_MISS_CHANCE = v
+            settings.changed()
+
         widgets = [
             ui.Stepper((left_x, 92, left_w, h), "Pitch width (tiles)", lambda: config.BOARD_COLS,
                        lambda v: settings.resize_pitch(v, config.BOARD_ROWS), 2, 7, 25),
@@ -262,8 +266,10 @@ class RulesScreen(Screen):
             chance_stepper((left_x, 200, left_w, h), "Tackle from the front", config.TACKLE_CHANCE, "front"),
             chance_stepper((left_x, 234, left_w, h), "Tackle from behind", config.TACKLE_CHANCE, "behind"),
 
-            ui.Stepper((left_x, 336, left_w, h), "Interception, per tile passed",
+            ui.Stepper((left_x, 290, left_w, h), "Interception, per tile passed",
                        lambda: config.INTERCEPT_CHANCE, intercept_setter, 0.05, 0.0, 1.0, percent),
+            ui.Stepper((left_x, 324, left_w, h), "Lofted ball misses target",
+                       lambda: config.LOFTED_MISS_CHANCE, miss_setter, 0.05, 0.0, 1.0, percent),
             ui.Stepper((right_x, 128, right_w, h), "Starting a turn with the ball",
                        lambda: config.START_POSSESSION_ACTIONS,
                        self.count_setter("START_POSSESSION_ACTIONS"), 1, 0, 5),
@@ -488,8 +494,9 @@ class FormationScreen(Screen):
             hint = "Click a tile to put the ball there"
         elif self.selected is not None:
             entry = self.selected[1]
-            count = len(actions_module.player_actions(entry["actions"]))
-            hint = f"Selected: {settings.action_set_name(entry)}, {count} actions"
+            filled = len(entry["slots"]) if "slots" in entry else None
+            hint = (f"Selected: {filled} of {config.ACTION_SLOTS} slots filled" if filled is not None
+                    else f"Selected: old-style actions list ({len(entry.get('actions', []))})")
         else:
             hint = "Drag players or the ball; click a player to edit"
         ui.text(screen, hint, (WIDTH // 2 - 40, 5), size=15, colour=ui.FAINT_TEXT_COLOUR,
@@ -501,90 +508,224 @@ class FormationScreen(Screen):
 # --- One player's actions ---
 
 class PlayerActionsScreen(Screen):
-    """Tick the actions one player has, up to config.MAX_PLAYER_ACTIONS."""
+    """A player's actions: their base actions (always there) and their slots,
+    filled by dragging actions from the list on the right. Drag a slot to
+    reorder it, or off the slots (or right-click it) to empty it. Clicking an
+    action puts it in the next free slot. Prev / Next go through the players."""
 
-    COLUMNS, CELL_W, CELL_H, GAP = 3, 240, 34, 10
+    LIST_X, LIST_W, CHIP_H, CHIP_GAP = 370, 400, 28, 6
+    SLOT_X, SLOT_W = 30, 300
+    BASE_TOP, SLOT_TOP = 116, 262
 
     def __init__(self, app, team, entry):
         super().__init__(app)
+        self.title = "Player actions"
         self.team, self.entry = team, entry
-        self.title = f"{config.TEAM_NAMES[team]} player's actions"
-        self.widgets = []
-        for i, name in enumerate(config.ACTIONS):
-            col, row = i % self.COLUMNS, i // self.COLUMNS
-            rect = (30 + col * (self.CELL_W + self.GAP), 96 + row * (self.CELL_H + 6),
-                    self.CELL_W, self.CELL_H)
-            self.widgets.append(ui.Toggle(rect, self.label_for(name), self.has_getter(name),
-                                          lambda on, name=name: self.toggle(name),
-                                          enabled=self.can_toggle(name)))
+        self.drag = None            # {"name", "from_slot", "start"} while dragging
+        self.mouse = (0, 0)
+        self.note = ""
+        y = HEIGHT - 48
 
-        def set_limit(v):
-            config.MAX_PLAYER_ACTIONS = v
+        def set_slot_count(v):
+            config.ACTION_SLOTS = v
+            for _, entry in settings.all_entries():
+                if len(entry.get("slots", [])) > v:
+                    settings.set_slots(entry, entry["slots"])     # trims to fit
             settings.changed()
 
-        y1, y2 = HEIGHT - 100, HEIGHT - 52
-        self.widgets += [
-            ui.Stepper((30, y1, 400, 36), "Most actions a player can have",
-                       lambda: config.MAX_PLAYER_ACTIONS, set_limit, 1, 0, 30,
-                       lambda v: "No limit" if v == 0 else str(v)),
-            ui.Button((30, y2, 150, 40), "Outfield set",
-                      lambda: settings.use_action_set(self.entry, "OUTFIELD_ACTIONS")),
-            ui.Button((190, y2, 150, 40), "Keeper set",
-                      lambda: settings.use_action_set(self.entry, "KEEPER_ACTIONS")),
-            ui.Button((350, y2, 230, 40), "Copy to outfield team-mates",
-                      lambda: settings.copy_actions_to_teammates(self.team, self.entry)),
-            ui.Button((WIDTH - 140, y2, 120, 40), "Back", self.back),
+        self.widgets = [
+            ui.Button((WIDTH - 230, 14, 100, 30), "< Prev", lambda: self.step_player(-1)),
+            ui.Button((WIDTH - 120, 14, 100, 30), "Next >", lambda: self.step_player(1)),
+            ui.Stepper((self.SLOT_X, 512, self.SLOT_W, 28), "Slots per player",
+                       lambda: config.ACTION_SLOTS, set_slot_count, 1, 0, 12),
+            ui.Button((20, y, 110, 38), "Back", self.back),
+            ui.Button((140, y, 250, 38), lambda: "Copy to keepers" if self.keeper() else
+                      "Copy to outfield teammates", self.copy),
+            ui.Button((400, y, 250, 38),
+                      lambda: f"Mirror to {config.TEAM_NAMES[config.AWAY if self.team == config.HOME else config.HOME]}",
+                      self.mirror),
         ]
 
-    def own(self):
-        return self.entry["actions"]
+    # Who and what
 
-    def toggle(self, name):
-        if name in config.DEFAULT_ACTIONS and name not in self.own():
-            return                             # everyone has it: nothing to change
-        settings.toggle_player_action(self.entry, name)
+    def keeper(self):
+        return self.entry.get("role") == "goalkeeper"
 
-    def count(self):
-        return len(actions_module.player_actions(self.own()))
+    def slots(self):
+        return settings.slots(self.entry)
 
-    def has_getter(self, name):
-        return lambda: name in self.own() or name in config.DEFAULT_ACTIONS
+    def base(self):
+        from board import base_actions
+        return base_actions(self.entry)
 
-    def label_for(self, name):
-        def label():
-            if name in self.own():
-                return f"{self.own().index(name) + 1}. {name}"
-            if name in config.DEFAULT_ACTIONS:
-                return f"{name} (everyone)"
-            return name
-        return label
+    def choices(self):
+        """Actions that can go in a slot: everything but the player's base actions."""
+        return [name for name in config.ACTIONS if name not in self.base()]
 
-    def can_toggle(self, name):
-        def enabled():
-            if name in self.own():
-                return True                    # can always take one away
-            if name in config.DEFAULT_ACTIONS:
-                return True                    # shown as on; clicking does nothing
-            limit = config.MAX_PLAYER_ACTIONS
-            return limit == 0 or self.count() < limit
-        return enabled
+    def step_player(self, step):
+        players = settings.all_entries()
+        index = next(i for i, (_, e) in enumerate(players) if e is self.entry)
+        self.team, self.entry = players[(index + step) % len(players)]
+        self.note = ""
+
+    def copy(self):
+        settings.copy_slots_to_teammates(self.team, self.entry)
+        self.note = "Copied to " + ("the other keepers" if self.keeper() else "the outfield teammates")
+
+    def mirror(self):
+        match = settings.mirror_slots(self.team, self.entry)
+        if match is None:
+            self.note = "No matching player on the other team"
+        else:
+            team, entry = match
+            self.note = f"Copied to the {config.TEAM_NAMES[team]} player at {tuple(entry['position'])}"
+
+    # Layout
+
+    def slot_height(self):
+        count = max(1, config.ACTION_SLOTS)
+        return max(18, min(30, (504 - self.SLOT_TOP) // count))
+
+    def slot_rect(self, index):
+        h = self.slot_height()
+        return pygame.Rect(self.SLOT_X, self.SLOT_TOP + index * h, self.SLOT_W, h - 4)
+
+    def slot_area(self):
+        if config.ACTION_SLOTS == 0:
+            return pygame.Rect(self.SLOT_X, self.SLOT_TOP, 0, 0)
+        return self.slot_rect(0).union(self.slot_rect(config.ACTION_SLOTS - 1)).inflate(10, 10)
+
+    def chip_rects(self):
+        names = self.choices()
+        columns = 2 if len(names) <= 22 else 3
+        width = (self.LIST_W - (columns - 1) * self.CHIP_GAP) // columns
+        rects = {}
+        for i, name in enumerate(names):
+            col, row = i % columns, i // columns
+            rects[name] = pygame.Rect(self.LIST_X + col * (width + self.CHIP_GAP),
+                                      self.BASE_TOP + row * (self.CHIP_H + self.CHIP_GAP),
+                                      width, self.CHIP_H)
+        return rects
+
+    def slot_at(self, pos):
+        """The slot index under pos (any slot, filled or not), or None."""
+        for i in range(config.ACTION_SLOTS):
+            if self.slot_rect(i).inflate(0, 4).collidepoint(pos):
+                return i
+        return None
+
+    # Dragging
+
+    def drop(self, name, from_slot, pos):
+        names = list(self.slots())
+        if from_slot is not None:
+            names.pop(from_slot)
+        target = self.slot_at(pos)
+        if target is None:
+            if from_slot is not None:
+                self.note = f"Took {name} out"
+            settings.set_slots(self.entry, names)
+            return
+        if from_slot is None and name in names:
+            return                                          # already has it
+        if from_slot is None and len(names) >= config.ACTION_SLOTS:
+            names[min(target, len(names) - 1)] = name       # full: swap it in
+        else:
+            names.insert(min(target, len(names)), name)
+        settings.set_slots(self.entry, names)
+        self.note = ""
+
+    def handle(self, event):
+        if super().handle(event):
+            return True
+        if event.type == pygame.MOUSEMOTION:
+            self.mouse = event.pos
+            return self.drag is not None
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            index = self.slot_at(event.pos)
+            if index is not None and index < len(self.slots()):
+                names = list(self.slots())
+                self.note = f"Took {names.pop(index)} out"
+                settings.set_slots(self.entry, names)
+                return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.mouse = event.pos
+            index = self.slot_at(event.pos)
+            if index is not None and index < len(self.slots()):
+                self.drag = {"name": self.slots()[index], "from_slot": index, "start": event.pos}
+                return True
+            for name, rect in self.chip_rects().items():
+                if rect.collidepoint(event.pos) and name not in self.slots():
+                    self.drag = {"name": name, "from_slot": None, "start": event.pos}
+                    return True
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.drag is not None:
+            drag, self.drag = self.drag, None
+            moved = math.dist(drag["start"], event.pos) > 6
+            if drag["from_slot"] is None and not moved:
+                # A click on an action: into the next free slot
+                if len(self.slots()) < config.ACTION_SLOTS:
+                    settings.set_slots(self.entry, self.slots() + [drag["name"]])
+                else:
+                    self.note = "The slots are full: drag it onto one to swap"
+            elif moved:
+                self.drop(drag["name"], drag["from_slot"], event.pos)
+            return True
+        return False
+
+    # Drawing
 
     def draw(self, screen):
         super().draw(screen)
-        limit = config.MAX_PLAYER_ACTIONS
-        of = f" of {limit}" if limit else ""
-        ui.text(screen, f"Starting at {tuple(self.entry['position'])} - {settings.action_set_name(self.entry)}"
-                        f" - {self.count()}{of} actions", (WIDTH // 2, 62), size=15,
-                colour=ui.FAINT_TEXT_COLOUR, anchor="midtop")
-        rows = (len(config.ACTIONS) + self.COLUMNS - 1) // self.COLUMNS
-        top = 96 + rows * (self.CELL_H + 6) + 8
-        lines = ["Click an action to give it to this player or take it away. Their buttons appear "
-                 "in the numbered order. Actions given to everyone (DEFAULT_ACTIONS) count towards "
-                 "the limit. Changing this player doesn't change anyone else."]
-        if limit and self.count() > limit:
-            lines.append(f"This player has more than {limit} actions: take some away to play.")
-        ui.wrapped(screen, "\n".join(lines), pygame.Rect(30, top, WIDTH - 60, HEIGHT - 110 - top),
-                   size=15, colour=ui.ERROR_COLOUR if limit and self.count() > limit else ui.FAINT_TEXT_COLOUR)
+        who = "Goalkeeper" if self.keeper() else "Outfield player"
+        filled = len(self.slots())
+        ui.text(screen, f"{config.TEAM_NAMES[self.team]} {who.lower()} starting at "
+                        f"{tuple(self.entry['position'])}  -  {filled} of {config.ACTION_SLOTS} slots filled",
+                (self.SLOT_X, 62), size=15, colour=ui.FAINT_TEXT_COLOUR)
+
+        # Base actions
+        ui.text(screen, "Base actions" + (" (keeper)" if self.keeper() else ""),
+                (self.SLOT_X, self.BASE_TOP - 24), bold=True, size=16)
+        for i, name in enumerate(self.base()):
+            rect = pygame.Rect(self.SLOT_X, self.BASE_TOP + i * 30, self.SLOT_W, 26)
+            ui.draw_box(screen, rect, name, config.BUTTON_DISABLED_COLOUR, config.TEXT_COLOUR, size=15)
+
+        # Slots
+        ui.text(screen, "Slots", (self.SLOT_X, self.SLOT_TOP - 24), bold=True, size=16)
+        dragging_from = self.drag["from_slot"] if self.drag else None
+        target = self.slot_at(self.mouse) if self.drag else None
+        for i in range(config.ACTION_SLOTS):
+            rect = self.slot_rect(i)
+            name = self.slots()[i] if i < filled else None
+            if name is not None and i != dragging_from:
+                ui.draw_box(screen, rect, name, config.BUTTON_COLOUR,
+                            config.BUTTON_TEXT_COLOUR, size=15)
+            else:
+                pygame.draw.rect(screen, config.STRIPE_COLOUR, rect, border_radius=6)
+                pygame.draw.rect(screen, config.MID_GREY, rect, 1, border_radius=6)
+                ui.text(screen, "empty", (rect.left + 10, rect.centery), size=14,
+                        colour=ui.FAINT_TEXT_COLOUR, anchor="midleft")
+            if target == i:
+                pygame.draw.rect(screen, config.SELECTED_COLOUR, rect, 3, border_radius=6)
+
+        # Every action that can go in a slot
+        ui.text(screen, "All actions: drag one onto a slot (or click it)",
+                (self.LIST_X, self.BASE_TOP - 24), bold=True, size=16)
+        for name, rect in self.chip_rects().items():
+            taken = name in self.slots()
+            colours = ui.colours(enabled=not taken)
+            ui.draw_box(screen, rect, name, *colours, size=15)
+
+        if self.note:
+            ui.text(screen, self.note, (self.LIST_X, 516), size=15, colour=ui.FAINT_TEXT_COLOUR)
+        else:
+            ui.text(screen, "Drag a slot to reorder it, or off the slots (or right-click it) "
+                            "to empty it", (self.LIST_X, 516), size=13, colour=ui.FAINT_TEXT_COLOUR)
+
+        # What's being dragged follows the mouse
+        if self.drag is not None:
+            rect = pygame.Rect(0, 0, 190, self.CHIP_H)
+            rect.center = self.mouse
+            ui.draw_box(screen, rect, self.drag["name"], *ui.colours(active=True), size=15)
 
 
 # --- Actions ---
@@ -604,8 +745,7 @@ class ActionsScreen(Screen):
                       "goalkeeper": "Goalkeeper", "in_own_box": "In own box"}
     EFFECT_LABELS = [("shoot", "Shoot"), ("lofted", "Lofted"), ("shove", "Shove"),
                      ("turn", "Turn"), ("face_movement", "Face move")]
-    GIVEN_TO = [("OUTFIELD_ACTIONS", "Outfield"), ("KEEPER_ACTIONS", "Keepers"),
-                ("DEFAULT_ACTIONS", "Everyone")]
+    GIVEN_TO = [("BASE_ACTIONS", "Outfield"), ("KEEPER_BASE_ACTIONS", "Keepers")]
 
     def __init__(self, app):
         super().__init__(app)
@@ -834,7 +974,7 @@ class ActionsScreen(Screen):
         ui.text(screen, "Needs", (x, 96), bold=True)
         ui.text(screen, "Also does", (x, 190), bold=True)
         ui.text(screen, "Ball goes", (x, 284), bold=True)
-        ui.text(screen, "Given to", (x, 348), bold=True)
+        ui.text(screen, "Base action for", (x, 348), bold=True)
         for widget in self.widgets:
             widget.draw(screen)
         self.draw_grid(screen)

@@ -27,10 +27,10 @@ EDITABLE = [
     "TURNS_PER_TEAM", "CONTROLLERS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
     "AI_MOVE_DELAY", "BOARD_COLS", "BOARD_ROWS", "KEEPER_BOX_RADIUS", "TACKLE_CHANCE",
     "START_POSSESSION_ACTIONS", "TACKLE_POSSESSION_ACTIONS", "RECEIVE_POSSESSION_ACTIONS",
-    "INTERCEPT_CHANCE", "MAX_PLAYER_ACTIONS",
+    "INTERCEPT_CHANCE", "LOFTED_MISS_CHANCE", "ACTION_SLOTS",
     "SHIFTED_ROWS",
-    "KEEPER_SAVE_CHANCE", "SHOT_CHANCE", "ACTIONS", "DEFAULT_ACTIONS", "OUTFIELD_ACTIONS",
-    "KEEPER_ACTIONS", "INITIAL_SETUP", "INITIAL_BALL",
+    "KEEPER_SAVE_CHANCE", "SHOT_CHANCE", "ACTIONS", "BASE_ACTIONS", "KEEPER_BASE_ACTIONS",
+    "INITIAL_SETUP", "INITIAL_BALL",
     "DARK_MODE", "FULLSCREEN",
     "RANKING_TEAMS", "RANKING_TOP_RATING", "RANKING_POINTS_PER_PLACE", "RANKING_WIN_SHARE",
     "RANKING_MIN_WIN", "RANKING_DRAW_SHARE", "RANKING_LOSS_MAX", "RANKING_LOSS_HALF_GAP",
@@ -207,6 +207,9 @@ def mirror_home_to_away():
     away = []
     for entry in config.INITIAL_SETUP[config.HOME]:
         new = dict(entry)
+        for key in ("slots", "actions"):
+            if isinstance(entry.get(key), list):
+                new[key] = list(entry[key])     # its own copy
         new["position"] = mirror(entry["position"])
         if "facing" in entry:
             new["facing"] = config.LEFT if entry["facing"] == config.RIGHT else config.RIGHT
@@ -232,7 +235,7 @@ def add_player(team):
     coord = nearest_free(middle, taken)
     if coord is None:
         return None
-    entry = {"actions": config.OUTFIELD_ACTIONS, "position": coord}
+    entry = {"slots": [], "position": coord}
     config.INITIAL_SETUP[team].append(entry)
     changed()
     return entry
@@ -247,70 +250,89 @@ def remove_player(entry):
 
 def set_keeper(team, entry, keeper):
     """Make entry team's goalkeeper (any other keeper on the team becomes
-    outfield) or an outfield player. Keepers get KEEPER_ACTIONS, outfield
-    players OUTFIELD_ACTIONS."""
+    outfield) or an outfield player. Their base actions change with it
+    (KEEPER_BASE_ACTIONS / BASE_ACTIONS); their slots stay."""
     if keeper:
         for other in config.INITIAL_SETUP[team]:
             if other.get("role") == "goalkeeper":
                 other.pop("role")
-                other["actions"] = config.OUTFIELD_ACTIONS
         entry["role"] = "goalkeeper"
-        entry["actions"] = config.KEEPER_ACTIONS
     else:
         entry.pop("role", None)
-        entry["actions"] = config.OUTFIELD_ACTIONS
     changed()
 
 
-# --- One player's actions ---
+# --- One player's action slots ---
 
-def toggle_player_action(entry, name):
-    """Give a player an action (at the end of their buttons) or take it away.
-    The player gets their own list, so a shared set like OUTFIELD_ACTIONS and
-    the other players using it don't change."""
-    names = list(entry["actions"])
-    if name in names:
-        names.remove(name)
-    else:
-        names.append(name)
-    entry["actions"] = names
+def slots(entry):
+    """The player's slots list (made, empty, if they have none yet: an old-style
+    entry with an "actions" list switches to base actions + slots)."""
+    if "slots" not in entry:
+        entry.pop("actions", None)
+        entry["slots"] = []
+    return entry["slots"]
+
+
+def set_slots(entry, names):
+    """Fill the player's slots with names, in order: no repeats, nothing
+    that's already one of their base actions, at most ACTION_SLOTS."""
+    from board import base_actions
+    base = base_actions(entry)
+    packed = []
+    for name in names:
+        if name in config.ACTIONS and name not in base and name not in packed:
+            packed.append(name)
+    slots(entry)[:] = packed[:config.ACTION_SLOTS]
     changed()
 
 
-def use_action_set(entry, list_name):
-    """Put a player back on a shared set: "OUTFIELD_ACTIONS" or "KEEPER_ACTIONS"."""
-    entry["actions"] = getattr(config, list_name)
-    changed()
-
-
-def copy_actions_to_teammates(team, entry):
-    """Give every other outfield player on the team the same actions as entry
-    (keepers keep theirs). Each gets their own copy."""
+def copy_slots_to_teammates(team, entry):
+    """Give the player's slots to their teammates of the same kind: outfield
+    players to the other outfield players, a keeper to any other keeper."""
+    keeper = entry.get("role") == "goalkeeper"
     for other in config.INITIAL_SETUP[team]:
-        if other is not entry and other.get("role") != "goalkeeper":
-            other["actions"] = list(entry["actions"])
+        if other is not entry and (other.get("role") == "goalkeeper") == keeper:
+            set_slots(other, list(slots(entry)))
     changed()
 
 
-def action_set_name(entry):
-    """"Outfield set", "Keeper set" or "Own set" for a player's actions."""
-    for list_name, label in (("OUTFIELD_ACTIONS", "Outfield set"), ("KEEPER_ACTIONS", "Keeper set")):
-        if entry["actions"] is getattr(config, list_name) or entry["actions"] == getattr(config, list_name):
-            return label
-    return "Own set"
+def matching_player(team, entry):
+    """The player on the other team who matches entry: the one on the mirror
+    image of their starting tile, or else the one in the same place in the
+    team's list. None if there isn't one."""
+    other = config.AWAY if team == config.HOME else config.HOME
+    target = mirror(entry["position"])
+    for candidate in config.INITIAL_SETUP[other]:
+        if tuple(candidate["position"]) == tuple(target):
+            return other, candidate
+    index = next(i for i, e in enumerate(config.INITIAL_SETUP[team]) if e is entry)
+    entries = config.INITIAL_SETUP[other]
+    return (other, entries[index]) if index < len(entries) else None
+
+
+def mirror_slots(team, entry):
+    """Copy the player's slots to the matching player on the other team.
+    Returns that (team, entry), or None if there's no match."""
+    match = matching_player(team, entry)
+    if match is not None:
+        set_slots(match[1], list(slots(entry)))
+    return match
 
 
 # --- Action edits ---
 
-ACTION_LISTS = ["OUTFIELD_ACTIONS", "KEEPER_ACTIONS", "DEFAULT_ACTIONS"]
+ACTION_LISTS = ["BASE_ACTIONS", "KEEPER_BASE_ACTIONS"]
 
 
 def _name_lists():
-    """Every list of action names: the three in config plus any player's own list."""
+    """Every list of action names: the base lists plus every player's slots
+    (or old-style "actions" list)."""
     lists = [getattr(config, name) for name in ACTION_LISTS]
     for _, entry in all_entries():
-        if not any(entry["actions"] is existing for existing in lists):
-            lists.append(entry["actions"])
+        for key in ("slots", "actions"):
+            names = entry.get(key)
+            if isinstance(names, list) and not any(names is existing for existing in lists):
+                lists.append(names)
     return lists
 
 
@@ -465,9 +487,8 @@ def format_actions(old_lines):
 
 
 def actions_source(names):
-    for list_name in ("OUTFIELD_ACTIONS", "KEEPER_ACTIONS"):
-        if names is getattr(config, list_name) or names == getattr(config, list_name):
-            return list_name
+    """An old-style "actions" list, written out in full (the shared lists it
+    may have named aren't saved any more)."""
     return lit(list(names))
 
 
@@ -483,14 +504,17 @@ def format_setup(old_lines):
     for team, entries in config.INITIAL_SETUP.items():
         lines.append(with_comment(f"    {team_key(team)}: [", team_comments.get(team_key(team)), 62))
         for entry in entries:
-            parts = [f'"actions": {actions_source(entry["actions"])}',
-                     f'"position": {lit(tuple(entry["position"]))}']
+            if "slots" in entry or "actions" not in entry:
+                first = f'"slots": {lit(list(entry.get("slots", [])))}'
+            else:
+                first = f'"actions": {actions_source(entry["actions"])}'
+            parts = [first, f'"position": {lit(tuple(entry["position"]))}']
             if "role" in entry:
                 parts.append(f'"role": {lit(entry["role"])}')
             if "facing" in entry:
                 parts.append(f'"facing": {facing_name(entry["facing"])}')
             extra = [f"{lit(k)}: {lit(v)}" for k, v in entry.items()
-                     if k not in ("actions", "position", "role", "facing")]
+                     if k not in ("slots", "actions", "position", "role", "facing")]
             line = "        {" + ", ".join(parts + extra) + "},"
             lines.append(with_comment(line, comments.get(tuple(entry["position"])), 62))
         lines.append("    ],")

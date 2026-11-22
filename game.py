@@ -422,7 +422,7 @@ class Game:
             outcome = self.preview_options.get(coord)
             if outcome is None:
                 return []
-            lines = chance_lines(outcome)
+            lines = chance_lines(outcome, board=self.board, team=self.selected.player.team)
             if lines and not self.preview_usable:
                 lines.insert(0, f"If you could {self.preview_action} now:")
             return lines
@@ -433,10 +433,12 @@ class Game:
     def hover_route(self):
         """What to draw for the tile under the mouse: {"route_tiles": the
         tiles the player's route crosses, "ball_tiles": the tiles a ground
-        pass crosses (start and end not counted), "threats": coordinates of
-        the opponents who'd tackle or could intercept}. None if the mouse
-        isn't on a target of the chosen (or hovered) action or a step, or if
-        nobody could tackle or intercept on the way (then nothing is shown)."""
+        pass crosses (start and end not counted), "miss_tiles": where a
+        lofted ball could land if it misses, "threats": coordinates of the
+        opponents who'd tackle, could intercept or could get a missed lofted
+        ball}. None if the mouse isn't on a target of the chosen (or hovered)
+        action or a step, or if nothing could go wrong on the way (then
+        nothing is shown)."""
         coord = self.hover_tile
         if coord is None or self.selected is None or self.selected.player is None:
             return None
@@ -449,10 +451,13 @@ class Game:
                 threats.append(outcome.tackle_from)
             if outcome.push_tackle is not None:
                 threats.append(outcome.push_tackle[0])
-            if not threats:
+            team = self.selected.player.team
+            threats += [c for c in outcome.miss_tiles
+                        if self.board.get(c).player is not None and self.board.get(c).player.team != team]
+            if not threats and not outcome.miss_tiles:
                 return None
             return {"route_tiles": outcome.route[1:-1], "ball_tiles": outcome.ball_route[1:-1],
-                    "threats": list(dict.fromkeys(threats))}
+                    "miss_tiles": outcome.miss_tiles, "threats": list(dict.fromkeys(threats))}
         if not self.viewing_opponent and coord in self.selected_step_targets:
             tile = self.selected
             if self.board.ball == tile.coord:
@@ -462,7 +467,7 @@ class Game:
                 threats = [tackle[0]] if tackle else []
             if not threats:
                 return None
-            return {"route_tiles": (), "ball_tiles": (), "threats": threats}
+            return {"route_tiles": (), "ball_tiles": (), "miss_tiles": (), "threats": threats}
         return None
 
     def step_chances(self, target, show_safe=False):
@@ -529,11 +534,12 @@ def past_lines(tackles):
     return [line]
 
 
-def chance_lines(outcome, show_safe=False):
+def chance_lines(outcome, show_safe=False, board=None, team=None):
     """Tooltip lines with the exact chances of one Outcome: a tackle by
     moving across the carrier, being tackled going past opponents, the
-    pass being intercepted, and a shot scoring. show_safe: say so when the
-    ball moves with no risk at all."""
+    pass being intercepted, a lofted ball missing the target (with board
+    and team: and landing on an opponent), and a shot scoring. show_safe:
+    say so when the ball moves with no risk at all."""
     lines = []
     if outcome.tackle_from is not None:
         lines.append(f"Tackle: {percent(outcome.tackle_chance)} to win the ball")
@@ -550,6 +556,14 @@ def chance_lines(outcome, show_safe=False):
         if len(outcome.intercepts) > 1:
             line += f" ({len(outcome.intercepts)} chances of {percent(outcome.intercepts[0][1])})"
         lines.append(line)
+    if outcome.miss_tiles and outcome.miss_chance > 0:
+        lines.append(f"Misses the target: {percent(outcome.miss_chance)} (lands next to it)")
+        if board is not None and team is not None:
+            opponents = sum(1 for c in outcome.miss_tiles
+                            if board.get(c).player is not None and board.get(c).player.team != team)
+            if opponents:
+                lines.append(f"Lands on an opponent: "
+                             f"{percent(outcome.miss_chance * opponents / len(outcome.miss_tiles))}")
     if outcome.shot_at is not None:
         lines.append(f"Scores: {percent(outcome.score_chance)}")
         details = []

@@ -63,6 +63,7 @@ ROUTE_COLOUR = (255, 255, 255)        # hovered move: the tiles the player's rou
 BALL_ROUTE_COLOUR = (255, 210, 60)    # hovered pass: the tiles a ground pass crosses
 ROUTE_WASH_ALPHA = 90                 # how see-through those highlights are (0-255)
 THREAT_COLOUR = (255, 120, 0)         # hovered move: opponents who'd tackle or could intercept
+MISS_COLOUR = (120, 200, 255)         # hovered lofted ball: tiles it could land on if it misses
 TOOLTIP_BORDER_COLOUR = MID_GREY
 TEXT_COLOUR = BLACK                   # writing on the background and panels
 FAINT_TEXT_COLOUR = MID_GREY          # hints and greyed-out labels
@@ -80,7 +81,7 @@ REPLAY_FOLDER = "replays"
 
 # Fullscreen (F11, or the button on the main menu / pause menu; Save to
 # config.py keeps it): the game stays SCREEN_SIZE in the middle, black around it.
-FULLSCREEN = False
+FULLSCREEN = True
 DARK_MODE_COLOURS = {
     "BACKGROUND_COLOUR": (28, 30, 34),
     "TEXT_COLOUR": (232, 232, 235),
@@ -191,6 +192,13 @@ TACKLE_CHANCE = {
 # that opponent instead. 0 turns it off.
 INTERCEPT_CHANCE = 0.2
 
+# Lofted balls (an action with "lofted": True that kicks the ball to a tile)
+# miss the target with this chance and land on one of the target's
+# neighbours on the pitch instead, each equally likely. Whoever stands there
+# has the ball: an opponent, a teammate or the passer. Lofted carries
+# ("ball": "with_player") don't miss. 0 turns it off.
+LOFTED_MISS_CHANCE = 0.25
+
 # Goalkeepers (a player with "role": "goalkeeper" in INITIAL_SETUP, at most
 # one per team). The box is every tile within KEEPER_BOX_RADIUS of a team's
 # own goal. Goalkeeping only works in the box: when a shot is on target, the
@@ -232,7 +240,8 @@ SHOT_CHANCE = {
 #               option isn't allowed. Teammates don't block, and a ball can
 #               still be passed onto an opponent's tile.
 #   "lofted":   True to let this action's ball fly over opponents, so it
-#               can't be blocked. With "ball": "with_player", the player
+#               can't be blocked, but it can miss (LOFTED_MISS_CHANCE). With
+#               "ball": "with_player", the player
 #               goes over them too while carrying the ball (the destination
 #               must still be empty). Without the ball, the move is blocked
 #               as normal.
@@ -310,9 +319,7 @@ ACTIONS = {
     "backheel": {
         "requires": ["possession"],
         "ball": [(-1, -1), (-2, 1), (-2, 0), (-1, 0)],
-        "lofted": True,
     },
-
     "shoot": {
         "requires": ["possession"],
         "shoot": True,
@@ -332,8 +339,8 @@ ACTIONS = {
         "ball": [(1, 1), (2, -1), (3, -1), (2, 1), (2, -3), (-1, 3), (3, -2), (1, 2)],
     },
     "shove": {                  # push a neighbouring opponent straight back a tile and take their place
-        "shove": True,
         "face_movement": True,
+        "shove": True,
     },
     "shield": {                 # protect the ball: tackles on you are less likely until your next turn
         "requires": ["possession"],
@@ -352,9 +359,12 @@ ACTIONS = {
     },
 }
 
-# Actions every player gets, added after the ones listed in INITIAL_SETUP.
-# (Turning uses the turn's action; a free step to the other side also turns them.)
-DEFAULT_ACTIONS = ["turn"]
+# Every player has their base actions, plus up to ACTION_SLOTS more of your
+# choice in their "slots" (in INITIAL_SETUP; drag them in on Formation >
+# select a player > Actions...). Buttons show base actions first, then slots.
+BASE_ACTIONS = ["reposition", "pass", "shoot", "turn"]           # outfield players
+KEEPER_BASE_ACTIONS = ["reposition", "pass", "throw", "turn"]    # goalkeepers
+ACTION_SLOTS = 8
 
 # Which way each team's players face at kick-off
 TEAM_FACING = {HOME: RIGHT, AWAY: LEFT}
@@ -367,38 +377,30 @@ FACING_BASE = 12       # how far out the flat back edge is
 FACING_HALF_WIDTH = 6  # half the width of the back edge
 
 # Kick-off positions, by team. Every key here is a team.
-# "actions" are names from ACTIONS, shown as buttons in this order.
+# "slots" are the player's extra actions (names from ACTIONS, at most
+# ACTION_SLOTS), on top of their base actions; [] = base actions only.
 # Add "facing": RIGHT or LEFT to an entry to override TEAM_FACING, and
 # "role": "goalkeeper" for a keeper.
-OUTFIELD_ACTIONS = ["reposition", "dribble", "sprint", "pass", "lob", "pass and move",
-                    "backheel", "shoot", "shield", "cross", "shove"]
-KEEPER_ACTIONS = ["reposition", "pass", "drop-kick", "throw"]
-
-# Most actions any one player can have, counting DEFAULT_ACTIONS (0 = no limit).
-# A player can have their own list instead of a shared set: edit it in the
-# menu (Formation, select a player, Actions...) or write it in INITIAL_SETUP,
-# e.g. {"actions": ["reposition", "pass", "shoot"], "position": (3, 4)}.
-MAX_PLAYER_ACTIONS = 12
 
 # 2-2-1 formation plus a goalkeeper on each goal tile, Away a mirror image of
 # Home. On this 13 x 9 pitch the goals are (-2, 4) and (10, 4) and the centre
 # spot is (4, 4).
 INITIAL_SETUP = {
     HOME: [                                                   # attacking right
-        {"actions": KEEPER_ACTIONS, "position": (-2, 3), "role": "goalkeeper"},
-        {"actions": OUTFIELD_ACTIONS, "position": (0, 2)},
-        {"actions": OUTFIELD_ACTIONS, "position": (-1, 4)},
-        {"actions": OUTFIELD_ACTIONS, "position": (2, 1)},
-        {"actions": OUTFIELD_ACTIONS, "position": (0, 5)},
-        {"actions": OUTFIELD_ACTIONS, "position": (2, 3)},
+        {"slots": ["drop-kick", "lob", "shove"], "position": (-2, 3), "role": "goalkeeper"},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (0, 2)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (-1, 4)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (2, 1)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (0, 5)},
+        {"slots": ["sprint", "pass and move", "backheel", "cross", "lob", "dribble", "shove", "turn and run"], "position": (2, 3)},
     ],
     AWAY: [                                                   # attacking left
-        {"actions": KEEPER_ACTIONS, "position": (8, 3), "role": "goalkeeper"},
-        {"actions": OUTFIELD_ACTIONS, "position": (7, 2)},
-        {"actions": OUTFIELD_ACTIONS, "position": (6, 4)},
-        {"actions": OUTFIELD_ACTIONS, "position": (6, 1)},
-        {"actions": OUTFIELD_ACTIONS, "position": (4, 5)},
-        {"actions": OUTFIELD_ACTIONS, "position": (4, 3)},
+        {"slots": ["drop-kick", "lob", "shove"], "position": (8, 3), "role": "goalkeeper"},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (7, 2)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (6, 4)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (6, 1)},
+        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (4, 5)},
+        {"slots": ["sprint", "pass and move", "backheel", "cross", "lob", "dribble", "shove", "turn and run"], "position": (4, 3)},
     ],
 }
 INITIAL_BALL = (3, 3)  # centre spot

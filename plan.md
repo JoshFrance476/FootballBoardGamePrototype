@@ -55,9 +55,10 @@ Lobbing and goalkeeper need to be nerfed - it is too easy to convert gk possessi
 players are spread out. Lobbing could have a probability of 'missing' and landing on an adjacent tile instead of the destination - would
 add risk to lobs and would disencourage lobbing to players adjacent to opponents. 
 
+Moves over one tile away should pick up an empty ball if the move interceptes it. For example, if a player is adjacent to the ball,
+a sprint move in that direction should pick up the ball. This should create the opporutnity for interesting throughballs. 
+
+The attacker has the initiative but there is always a probability that things go wrong. The defenders job is to increase that probability. 
+
 Todo:
 Show action probabilities for the specific tile being hovered over when 'aiming'.
-
-
-
-

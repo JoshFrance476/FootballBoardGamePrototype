@@ -44,6 +44,10 @@ down mirror each other (see shortest_routes).
 "lofted": True lets an action's ball go over players instead (no route
 needed, can't be intercepted). With "ball": "with_player", "lofted" lets
 the player (carrying the ball) go over them too. Shots aren't blocked.
+A lofted ball kicked to a tile misses the target with LOFTED_MISS_CHANCE:
+it lands on one of the target's neighbours on the pitch instead, each
+equally likely, and whoever stands there has it (anyone: an opponent, a
+teammate or the passer). Lofted carries don't miss.
 
 Tackling: there's no tackle action. A player tackles by moving across the
 opponent who has the ball: their route goes from a tile next to the carrier
@@ -111,7 +115,11 @@ def config_defaults():
         "ROUTE_COLOUR": (255, 255, 255), "BALL_ROUTE_COLOUR": (255, 210, 60),
         "THREAT_COLOUR": (255, 120, 0), "ROUTE_WASH_ALPHA": 90,
         "INTERCEPT_CHANCE": 0.0,            # 0 = no interceptions
-        "MAX_PLAYER_ACTIONS": 0,            # 0 = no limit
+        "LOFTED_MISS_CHANCE": 0.25,         # lofted balls landing next to the target
+        "MISS_COLOUR": (120, 200, 255),     # hovered lofted ball: where a miss could land
+        "BASE_ACTIONS": ["reposition", "pass", "shoot", "turn"],
+        "KEEPER_BASE_ACTIONS": ["reposition", "pass", "throw", "turn"],
+        "ACTION_SLOTS": 8,
         "SHIFTED_ROWS": "second",           # which rows sit half a tile across
         "PREVIEW_TARGET_COLOUR": (215, 215, 215),   # border on tiles a hovered action could reach
         "SHIELD_COLOUR": (255, 255, 255),   # outline on a shielding player's tile
@@ -133,6 +141,8 @@ def apply_config_defaults():
     """Give config any setting it's missing (see config_defaults)."""
     for name, value in config_defaults().items():
         if not hasattr(config, name):
+            if name in ("BASE_ACTIONS", "KEEPER_BASE_ACTIONS"):
+                value = [n for n in value if n in getattr(config, "ACTIONS", {})]   # ones it has
             setattr(config, name, value)
 
 
@@ -175,6 +185,8 @@ class Outcome:
     shoved: Optional[tuple] = None       # the opponent shoved (a shove action), and...
     shove_to: Optional[tuple] = None     # ...where they're pushed to
     push_tackle: Optional[tuple] = None  # (carrier, chance): pushed across the shover's carrier
+    miss_chance: float = 0.0             # chance a lofted ball misses the target...
+    miss_tiles: tuple = ()               # ...and lands on one of these instead, equally likely
 
     @property
     def score_chance(self):
@@ -220,11 +232,11 @@ def offset_coord(tile, offset):
     return (tile.q + dq, tile.r + dr)
 
 
-def player_actions(own):
-    """Every action a player with this "actions" list ends up with: their own,
-    then config.DEFAULT_ACTIONS they don't already have (as board.py does)."""
-    own = list(own)
-    return own + [name for name in config.DEFAULT_ACTIONS if name not in own]
+def player_actions(entry):
+    """Every action of the player an INITIAL_SETUP entry describes: their base
+    actions, then their slots (see board.entry_actions)."""
+    from board import entry_actions
+    return entry_actions(entry)
 
 
 def meets_requirements(board, tile, action):
@@ -641,11 +653,17 @@ def outcomes(board, tile, action_name, check_requirements=True):
                     tackle_from, t_chance = tackle
             if route is None:
                 continue                                # no clear route
-        if not follows and ball_to is not None and ball_to != tile.coord \
-                and not action.get("lofted", False):
-            ball_route, intercepts = pass_route(board, player.team, tile.coord, ball_to)
-            if ball_route is None:
-                continue
+        miss_chance, miss_tiles = 0.0, ()
+        if not follows and ball_to is not None and ball_to != tile.coord:
+            if action.get("lofted", False):
+                miss_tiles = lofted_miss_tiles(board, ball_to)
+                miss_chance = config.LOFTED_MISS_CHANCE if miss_tiles else 0.0
+                if not miss_chance:
+                    miss_tiles = ()
+            else:
+                ball_route, intercepts = pass_route(board, player.team, tile.coord, ball_to)
+                if ball_route is None:
+                    continue
 
         # Moving ends a shield; a shielding action sets one after any movement
         shield = 0.0 if player_to != tile.coord else player.shield
@@ -653,7 +671,8 @@ def outcomes(board, tile, action_name, check_requirements=True):
             shield = max(shield, action["shield"])
 
         outcome = Outcome(player_to, facing, ball_to, tackle_from, t_chance, shot_at, s_chance,
-                          save, keeper_at, carried, intercepts, shield, tuple(route), tuple(ball_route))
+                          save, keeper_at, carried, intercepts, shield, tuple(route), tuple(ball_route),
+                          miss_chance=miss_chance, miss_tiles=miss_tiles)
         if not changes_something(tile, outcome):
             if outcome.shield <= player.shield:
                 continue
@@ -663,6 +682,12 @@ def outcomes(board, tile, action_name, check_requirements=True):
         if target is not None:
             options[target] = outcome
     return options
+
+
+def lofted_miss_tiles(board, target):
+    """Where a lofted ball aimed at target can land if it misses: the
+    target's neighbours that are on the pitch, in direction order."""
+    return tuple(coord for coord in neighbours(target) if coord in board)
 
 
 def changes_something(tile, outcome):
@@ -737,6 +762,7 @@ def apply_outcome(board, tile, outcome, roll=random.random):
         messages.append("Got past the tackle" + ("s" if len(outcome.carry_tackles) > 1 else ""))
 
     intercepted = False
+    missed = None                   # where a lofted ball that missed the target landed
     if outcome.ball_to is not None and not lost:
         board.ball = outcome.ball_to
         for coord, chance in outcome.intercepts:
@@ -745,6 +771,10 @@ def apply_outcome(board, tile, outcome, roll=random.random):
                 intercepted = True
                 messages.append(f"Intercepted ({percent(chance)})")
                 break
+        if not intercepted and outcome.miss_tiles and roll() < outcome.miss_chance:
+            count = len(outcome.miss_tiles)
+            missed = outcome.miss_tiles[min(int(roll() * count), count - 1)]
+            board.ball = missed
     destination = board.get(outcome.player_to)
     old_shield = tile.player.shield
     if destination is not tile:
@@ -755,6 +785,19 @@ def apply_outcome(board, tile, outcome, roll=random.random):
     destination.player.shield = outcome.shield
     if outcome.shield > old_shield or (outcome.shield and destination is not tile):
         messages.append(f"Shielding: -{round(outcome.shield * 100)} points on tackles")
+    if missed is not None:
+        holder = board.get(missed).player
+        if holder is None:
+            where = "loose ball"
+        elif holder.team != destination.player.team:
+            where = "the opposition have it"
+            lost = True
+        elif holder is destination.player:
+            where = "back to the passer"
+        else:
+            where = "a teammate has it"
+        messages.append(f"Missed the target ({percent(outcome.miss_chance)} chance): "
+                        f"landed next to it, {where}")
 
     if outcome.shot_at is not None and not intercepted and not lost:
         if roll() >= outcome.shot_chance:
@@ -781,7 +824,8 @@ def dice_branches(outcome):
     order apply_outcome rolls them: a tackle by moving across the carrier
     (won or not, the move goes on), the tackles by opponents the carrier
     goes past (one winning ends the ball's part), interceptions (the first
-    success ends them), shot on target, then the keeper's save. Pass the
+    success ends them), a lofted ball missing the target (then which tile it
+    lands on), shot on target, then the keeper's save. Pass the
     rolls (via a scripted roll function) to reproduce that branch exactly."""
     branches = [(1.0, [])]
     failed = []                 # branches where the ball was lost on the way
@@ -799,6 +843,12 @@ def dice_branches(outcome):
     for _, p in outcome.intercepts:
         failed += [(q * p, rolls + [WIN]) for q, rolls in branches]   # no shot after that
         branches = [(q * (1 - p), rolls + [LOSE]) for q, rolls in branches]
+    if outcome.miss_tiles and outcome.miss_chance > 0:
+        p, count = outcome.miss_chance, len(outcome.miss_tiles)
+        # On target, or a miss with a second roll picking the landing tile
+        branches = ([(q * (1 - p), rolls + [LOSE]) for q, rolls in branches]
+                    + [(q * p / count, rolls + [WIN, (i + 0.5) / count])
+                       for q, rolls in branches for i in range(count)])
     if outcome.shot_at is not None:
         p, save = outcome.shot_chance, outcome.save_chance
         result = [(q * (1 - p), rolls + [LOSE]) for q, rolls in branches]              # miss
@@ -922,6 +972,8 @@ def validate_config():
                 raise ValueError(f"config.{table}[{key!r}] must be a chance from 0 to 1")
     if not is_chance(config.INTERCEPT_CHANCE):
         raise ValueError("config.INTERCEPT_CHANCE must be a chance from 0 to 1")
+    if not is_chance(config.LOFTED_MISS_CHANCE):
+        raise ValueError("config.LOFTED_MISS_CHANCE must be a chance from 0 to 1")
 
     if set(config.ACTIONS_PER_TURN) != set(config.INITIAL_SETUP) or not all(
             isinstance(n, int) and not isinstance(n, bool) and n >= 0
@@ -1003,18 +1055,39 @@ def validate_config():
     if config.INITIAL_BALL not in board_coords:
         raise ValueError(f"INITIAL_BALL {config.INITIAL_BALL} is off the board")
 
-    limit = config.MAX_PLAYER_ACTIONS
-    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
-        raise ValueError("config.MAX_PLAYER_ACTIONS must be a whole number (0 = no limit)")
-    used = list(config.DEFAULT_ACTIONS)
+    slots = config.ACTION_SLOTS
+    if not isinstance(slots, int) or isinstance(slots, bool) or not 0 <= slots <= 20:
+        raise ValueError("config.ACTION_SLOTS must be a whole number from 0 to 20")
+    for list_name in ("BASE_ACTIONS", "KEEPER_BASE_ACTIONS"):
+        names = getattr(config, list_name)
+        if not isinstance(names, list):
+            raise ValueError(f"config.{list_name} must be a list of action names")
+        for name in names:
+            if name not in config.ACTIONS:
+                raise ValueError(f"config.{list_name} has {name!r}, which isn't in config.ACTIONS")
+    old_style = False
     for team, entries in config.INITIAL_SETUP.items():
         for entry in entries:
-            used += entry["actions"]
-            count = len(player_actions(entry["actions"]))
-            if limit and count > limit:
-                raise ValueError(f"The {config.TEAM_NAMES[team]} player starting at "
-                                 f"{entry['position']} has {count} actions, more than "
-                                 f"MAX_PLAYER_ACTIONS ({limit}). Actions in DEFAULT_ACTIONS count too.")
-    for name in used:
-        if name not in config.ACTIONS:
-            raise ValueError(f"Action {name!r} is given to a player but isn't in config.ACTIONS")
+            where = f"The {config.TEAM_NAMES[team]} player starting at {entry['position']}"
+            if "slots" not in entry and "actions" in entry:
+                old_style = True
+                names = list(entry["actions"])
+            else:
+                names = entry.get("slots", [])
+                if not isinstance(names, list):
+                    raise ValueError(f"{where}: 'slots' must be a list of action names")
+                if len(names) > slots:
+                    raise ValueError(f"{where} has {len(names)} actions in their slots, more than "
+                                     f"ACTION_SLOTS ({slots})")
+                if len(set(names)) != len(names):
+                    raise ValueError(f"{where} has the same action in two slots")
+            for name in names:
+                if name not in config.ACTIONS:
+                    raise ValueError(f"{where} has {name!r}, which isn't in config.ACTIONS")
+    if old_style:
+        print("Note: some players in INITIAL_SETUP have an old-style 'actions' list; they keep "
+              "those actions. Give them 'slots' (Formation > Actions...) to use base actions + slots.")
+    for old in ("MAX_PLAYER_ACTIONS", "OUTFIELD_ACTIONS", "KEEPER_ACTIONS", "DEFAULT_ACTIONS"):
+        if hasattr(config, old) and not old_style:
+            print(f"Note: config.{old} isn't used any more (players have BASE_ACTIONS or "
+                  f"KEEPER_BASE_ACTIONS plus their own 'slots'). You can delete it.")

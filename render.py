@@ -293,11 +293,13 @@ class Renderer:
         """Show where the hovered move goes (see Game.hover_route): the tiles
         the player's route crosses and the tiles a ground pass crosses are
         highlighted, and the opponents who'd tackle or could intercept are
-        outlined. A lofted ball crosses no tiles."""
+        outlined. A lofted ball crosses no tiles; the tiles it could land on
+        if it misses the target are highlighted instead."""
         if not info:
             return
         for coords, colour in ((info["route_tiles"], config.ROUTE_COLOUR),
-                               (info["ball_tiles"], config.BALL_ROUTE_COLOUR)):
+                               (info["ball_tiles"], config.BALL_ROUTE_COLOUR),
+                               (info.get("miss_tiles", ()), config.MISS_COLOUR)):
             for coord in coords:
                 self._highlight_tile(coord, colour)
         for coord in info["threats"]:
