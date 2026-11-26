@@ -84,6 +84,42 @@ def draw_box(screen, rect, label, fill, text_colour, size=None):
     screen.blit(surface, surface.get_rect(center=rect.center))
 
 
+def tag_pill_width(tag, size=12):
+    return font(size).size(tag)[0] + 12
+
+
+def tag_pills_width(tags, size=12, gap=4):
+    return sum(tag_pill_width(t, size) for t in tags) + gap * max(0, len(tags) - 1)
+
+
+def draw_tag_pill(screen, rect, tag, size=12, faded=False, outline=False):
+    """One tag as a coloured pill (config.TAG_COLOURS). faded: greyed out."""
+    fill = config.TAG_COLOURS.get(tag, config.MID_GREY)
+    if faded:
+        fill = tuple((c + g) // 2 for c, g in zip(fill, config.BUTTON_DISABLED_COLOUR))
+    pygame.draw.rect(screen, fill, rect, border_radius=rect.height // 2)
+    if outline:
+        pygame.draw.rect(screen, config.TEXT_COLOUR, rect, 2, border_radius=rect.height // 2)
+    surface = font(size).render(tag, True, config.TAG_TEXT_COLOUR)
+    screen.blit(surface, surface.get_rect(center=rect.center))
+
+
+def draw_tag_pills(screen, tags, pos, size=12, gap=4, anchor="midleft", faded=False):
+    """A row of tag pills. pos is the row's left middle point (anchor
+    "midleft") or right middle point ("midright"). Returns the row's rect."""
+    height = font(size).get_height() + 2
+    width = tag_pills_width(tags, size, gap)
+    x, y = pos
+    if anchor == "midright":
+        x -= width
+    row = pygame.Rect(x, y - height // 2, width, height)
+    for tag in tags:
+        rect = pygame.Rect(x, row.top, tag_pill_width(tag, size), height)
+        draw_tag_pill(screen, rect, tag, size, faded)
+        x = rect.right + gap
+    return row
+
+
 def colours(enabled=True, active=False):
     if not enabled:
         return config.BUTTON_DISABLED_COLOUR, config.BUTTON_DISABLED_TEXT_COLOUR

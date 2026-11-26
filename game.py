@@ -25,9 +25,6 @@ A turn:
     opponent to another tile next to that opponent gives them a tackle. If it
     wins the ball goes to that opponent and the carrier still makes the move.
     Moving straight away from an opponent is safe.
-  - Shielding: an action with "shield" takes that much off the chance of
-    being tackled by an opponent moving across the player, until their
-    team's next turn starts, or until they move.
   - Passes can be intercepted by opponents next to their path
     (config.INTERCEPT_CHANCE). See actions.py for the details.
 After a goal, everyone goes back to kick-off positions and the team that
@@ -77,9 +74,6 @@ class Game:
             return
         self.active_team = team
         self.turn_number += 1
-        for tile in self.board.tiles.values():   # shields last until the team's next turn
-            if tile.player is not None and tile.player.team == team:
-                tile.player.shield = 0.0
         self.actions_remaining = config.ACTIONS_PER_TURN[team]  # for any player on the team
         self.had_ball = set()       # coords of players who've had the ball this turn
         self.stepped = set()      # coords of players who've taken their free step this turn
@@ -120,7 +114,7 @@ class Game:
         """Everything perform() can change, saved cheaply so a trial move can
         be undone with restore(). Much faster than clone() for "try a move,
         look at the result, take it back"."""
-        players = [(tile, tile.player, tile.player.facing, tile.player.shield)
+        players = [(tile, tile.player, tile.player.facing)
                    for tile in self.board.tiles.values() if tile.player is not None]
         return (self.board.ball, self.actions_remaining, frozenset(self.had_ball),
                 self.active_team, self.turn_number, self.over, dict(self.score),
@@ -132,10 +126,9 @@ class Game:
          message, players) = snapshot
         for tile in self.board.tiles.values():
             tile.player = None
-        for tile, player, facing, shield in players:
+        for tile, player, facing in players:
             tile.player = player
             player.facing = facing
-            player.shield = shield
         self.board.ball = ball
         self.actions_remaining = actions_remaining
         self.had_ball = set(had_ball)
@@ -267,7 +260,6 @@ class Game:
         if carrying or tackle_won:
             self.board.ball = destination.coord
         destination.player.facing = facing
-        destination.player.shield = 0.0         # moving ends a shield
         self._player_moved(tile.coord, destination.coord)
         self.stepped.add(destination.coord)
         if tackle_won and destination.coord not in self.had_ball:

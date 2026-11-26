@@ -1,9 +1,12 @@
 """Everything to do with the screen: layout in pixels and drawing."""
+import contextlib
 import math
 
 import pygame
 
 import config
+import ui
+from actions import action_tags
 from board import shift_top
 from hex_math import (DIRECTIONS, SQRT3, hex_corners, hex_to_pixel, pixel_to_hex,
                       point_in_hex, rectangle_coords)
@@ -12,6 +15,19 @@ from hex_math import (DIRECTIONS, SQRT3, hex_corners, hex_to_pixel, pixel_to_hex
 # --- Layout ---
 
 _layout_cache = {}
+_pitch_area = None      # pygame.Rect the pitch is fitted into, if a screen set one (pitch_area)
+
+
+@contextlib.contextmanager
+def pitch_area(rect):
+    """Inside this block the pitch is fitted into rect (e.g. a screen with a
+    side panel) instead of the usual space between the score and the UI."""
+    global _pitch_area
+    old, _pitch_area = _pitch_area, pygame.Rect(rect) if rect is not None else None
+    try:
+        yield
+    finally:
+        _pitch_area = old
 
 
 def layout():
@@ -20,8 +36,9 @@ def layout():
     Hexes are config.HEX_SIZE when the pitch fits at that size, and shrink
     (gap and markers too) for bigger pitches. The pitch is centred.
     """
+    area = tuple(_pitch_area) if _pitch_area is not None else None
     key = (config.BOARD_COLS, config.BOARD_ROWS, shift_top(), config.HEX_SIZE, config.HEX_GAP,
-           config.SCREEN_SIZE, config.UI_POSITION, config.SCORE_Y)
+           config.SCREEN_SIZE, config.UI_POSITION, config.SCORE_Y, area)
     if key not in _layout_cache:
         coords = rectangle_coords(config.BOARD_COLS, config.BOARD_ROWS, shift_top())
         size, gap = config.HEX_SIZE, config.HEX_GAP
@@ -31,12 +48,17 @@ def layout():
         right = max(x for x, _ in points) + half_width
         top = min(y for _, y in points) - half_height
         bottom = max(y for _, y in points) + half_height
-        area_top = config.SCORE_Y + 22
-        area_bottom = config.UI_POSITION[1] - 2
-        area_width = config.SCREEN_SIZE[0] - 20
+        if area is not None:
+            area_left, area_top, area_width, area_height = area
+            area_bottom = area_top + area_height
+        else:
+            area_top = max(config.SCORE_Y + 22, REWIND_BAR_BOTTOM + 4)
+            area_bottom = config.UI_POSITION[1] - 2
+            area_width = config.SCREEN_SIZE[0] - 20
+            area_left = 10
         scale = min(1.0, area_width / (right - left), (area_bottom - area_top) / (bottom - top))
         size, gap = size * scale, gap * scale
-        origin = (config.SCREEN_SIZE[0] / 2 - (left + right) / 2 * scale,
+        origin = (area_left + area_width / 2 - (left + right) / 2 * scale,
                   (area_top + area_bottom) / 2 - (top + bottom) / 2 * scale)
         _layout_cache[key] = (size, gap, origin)
     return _layout_cache[key]
@@ -76,8 +98,31 @@ def button_row_y():
     return config.SCREEN_SIZE[1] - config.BUTTON_MARGIN - config.BUTTON_SIZE[1]
 
 
+# The rewind buttons sit under the score, down to here: the pitch starts below
+REWIND_BAR_BOTTOM = 68
+
+
+def base_row_y():
+    """Top of the upper button row (the base actions)."""
+    return button_row_y() - config.BUTTON_GAP - config.BUTTON_SIZE[1]
+
+
+def button_row(names, y):
+    """[(name, rect)] for one row of buttons from the left: full size if they
+    fit, otherwise shrunk to share the screen width."""
+    if not names:
+        return []
+    max_width, height = config.BUTTON_SIZE
+    available = config.SCREEN_SIZE[0] - 2 * config.BUTTON_MARGIN
+    width = min(max_width, (available - config.BUTTON_GAP * (len(names) - 1)) // len(names))
+    return [(name, pygame.Rect(config.BUTTON_MARGIN + i * (width + config.BUTTON_GAP), y, width, height))
+            for i, name in enumerate(names)]
+
+
 def action_buttons(game):
-    """[(action name, pygame.Rect)] for the selected player's action buttons.
+    """[(action name, pygame.Rect)] for the selected player's action buttons:
+    their base actions on the upper row, the actions in their slots on the
+    bottom row.
 
     Both drawing and click handling use this, so they always agree on
     where the buttons are.
@@ -85,15 +130,11 @@ def action_buttons(game):
     names = game.available_actions
     if not names:
         return []
-    # Full size if they fit, otherwise shrink to share the screen width
-    max_width, height = config.BUTTON_SIZE
-    available = config.SCREEN_SIZE[0] - 2 * config.BUTTON_MARGIN
-    width = min(max_width, (available - config.BUTTON_GAP * (len(names) - 1)) // len(names))
-    buttons = []
-    for i, name in enumerate(names):
-        x = config.BUTTON_MARGIN + i * (width + config.BUTTON_GAP)
-        buttons.append((name, pygame.Rect(x, button_row_y(), width, height)))
-    return buttons
+    player = game.selected.player
+    base_list = config.KEEPER_BASE_ACTIONS if player.is_keeper else config.BASE_ACTIONS
+    base = [name for name in names if name in base_list]
+    slots = [name for name in names if name not in base_list]
+    return button_row(base, base_row_y()) + button_row(slots, button_row_y())
 
 
 def end_turn_button():
@@ -104,7 +145,7 @@ def end_turn_button():
     return pygame.Rect(x, config.UI_POSITION[1], width, height)
 
 
-FULL_TIME_CHOICES = ["play again", "main menu", "quit"]
+FULL_TIME_CHOICES = ["play again", "quick play menu", "quit"]
 FULL_TIME_LINE_HEIGHT = 24      # each extra line of text (e.g. the ranking change) adds this
 
 
@@ -229,11 +270,16 @@ class Renderer:
             draw_bordered_hexagon(self.screen, colour, border_colour,
                                   centre, hex_size(), scaled(border_width))
         if tile.player is not None:
-            if tile.player.shield > 0:
-                inner = hex_size() - scaled(config.SHIELD_INSET)
-                pygame.draw.polygon(self.screen, config.SHIELD_COLOUR, hex_corners(centre, inner),
-                                    max(1, scaled(config.SHIELD_WIDTH)))
             self.draw_facing(centre, tile.player.facing)
+            if tile.player.number is not None:
+                self.draw_number(centre, tile.player.number)
+
+    def draw_number(self, centre, number):
+        """The player's shirt number in the top half of their tile, above the ball."""
+        size = hex_size()
+        font = ui.font(max(9, round(size * config.PLAYER_NUMBER_SCALE)), True)
+        text = font.render(str(number), True, config.PLAYER_NUMBER_COLOUR)
+        self.screen.blit(text, text.get_rect(center=(centre[0], centre[1] - size * 0.5)))
 
     def draw_facing(self, centre, facing, colour=config.FACING_COLOUR):
         """Small triangle pointing from the tile centre the way the player faces."""
@@ -270,6 +316,24 @@ class Renderer:
                                 config.PREVIEW_PLAYER_WIDTH)
             if len(directions) == 1:
                 self.draw_facing(centre, next(iter(directions)), colour)
+
+    def draw_action_shape(self, shape, team):
+        """Where an action can take a player and the ball (see
+        menu.action_shape): the player's destinations outlined in the team's
+        colour, the ball's circled, and a turn as a yellow facing marker."""
+        colour = config.TEAM_COLOURS[team]
+        inner = hex_size() - scaled(config.PREVIEW_PLAYER_INSET)
+        for coord in shape["players"]:
+            pygame.draw.polygon(self.screen, colour, hex_corners(tile_centre(*coord), inner),
+                                config.PREVIEW_PLAYER_WIDTH)
+            if shape["end_facing"] is not None:
+                self.draw_facing(tile_centre(*coord), shape["end_facing"], colour)
+        for coord in shape["balls"]:
+            pygame.draw.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
+                               scaled(config.BALL_RADIUS) + 2, config.PREVIEW_BALL_WIDTH + 1)
+        centre = tile_centre(*shape["from"])
+        if shape["turn"] and not shape["players"]:
+            self.draw_facing(centre, shape["end_facing"], config.YELLOW)
 
     def draw_ball_previews(self, game):
         """Outline where the chosen (or hovered) action would send the ball."""
@@ -419,8 +483,40 @@ class Renderer:
 
     def draw_action_buttons(self, game):
         for name, rect in action_buttons(game):
-            label = name.capitalize()
-            self.draw_button(rect, label, *self.button_colours(game, name))
+            fill, text_colour = self.button_colours(game, name)
+            pygame.draw.rect(self.screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+            tags_bottom = self.draw_button_tags(rect, action_tags(name),
+                                                faded=fill == config.BUTTON_DISABLED_COLOUR)
+            area = pygame.Rect(rect.left, tags_bottom, rect.width, rect.bottom - tags_bottom)
+            area = area.inflate(-2 * config.BUTTON_PADDING, -2)
+            label = self.fit_label(name.capitalize(), text_colour, area)
+            self.screen.blit(label, label.get_rect(center=area.center))
+
+    def draw_button_tags(self, rect, tags, faded=False):
+        """An action's tags across the top of its button, as pills (smaller
+        text if needed), or plain colour bars if even the smallest won't fit.
+        Returns the y just below them."""
+        top = rect.top + 4
+        if not tags:
+            return top
+        room = rect.width - 8
+        for size in (12, 11, 10, 9, 8):
+            pad, gap = (10, 3) if size >= 11 else (6, 2)
+            widths = [ui.font(size).size(tag)[0] + pad for tag in tags]
+            total = sum(widths) + gap * (len(tags) - 1)
+            if total <= room:
+                height = ui.font(size).get_height() + 1
+                x = rect.centerx - total // 2
+                for tag, width in zip(tags, widths):
+                    ui.draw_tag_pill(self.screen, pygame.Rect(x, top, width, height), tag, size, faded)
+                    x += width + gap
+                return top + height
+        # Too narrow for any text: a colour bar per tag
+        width = (room - 2 * (len(tags) - 1)) / len(tags)
+        for i, tag in enumerate(tags):
+            bar = pygame.Rect(round(rect.left + 4 + i * (width + 2)), top, max(2, round(width)), 6)
+            ui.draw_tag_pill(self.screen, bar, "", 8, faded)
+        return top + 6
 
     def draw_end_turn_button(self, game, ai_turn=False):
         if game.over:

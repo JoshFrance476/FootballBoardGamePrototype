@@ -10,12 +10,14 @@ BORDER_WIDTH = 4      # default tile border thickness in pixels
 SELECTED_BORDER_WIDTH = 5
 FONT_NAME = "bahnschrift"
 FONT_SIZE = 32
-UI_POSITION = (10, 480)     # whose turn and what's left; status message follows it
+UI_POSITION = (10, 428)     # whose turn and what's left; status message follows it
 SCORE_Y = 6                 # score, centred across the top of the screen
 
-# Action buttons, laid out left to right along the bottom of the screen,
-# with the End turn button at the right-hand end of the status line above.
-# Buttons shrink below BUTTON_SIZE's width if a player has too many to fit.
+# Action buttons, in two rows along the bottom of the screen: the player's
+# base actions above, the actions in their slots below. Each shows its tags
+# across the top. The End turn button is at the right-hand end of the status
+# line above them. Buttons shrink below BUTTON_SIZE's width if a row has too
+# many to fit. Keep UI_POSITION above the two rows (a lower one overlaps them).
 BUTTON_SIZE = (120, 44)
 BUTTON_GAP = 8        # space between buttons
 BUTTON_MARGIN = 12    # space between the buttons and the screen's edges
@@ -64,6 +66,21 @@ BALL_ROUTE_COLOUR = (255, 210, 60)    # hovered pass: the tiles a ground pass cr
 ROUTE_WASH_ALPHA = 90                 # how see-through those highlights are (0-255)
 THREAT_COLOUR = (255, 120, 0)         # hovered move: opponents who'd tackle or could intercept
 MISS_COLOUR = (120, 200, 255)         # hovered lofted ball: tiles it could land on if it misses
+OUT_OF_HALF_SHADE = (0, 0, 0, 110)    # campaign Team screen: tiles past your half (with alpha)
+PLAYER_NUMBER_COLOUR = (255, 255, 255) # shirt numbers, in the top half of each player's tile
+PLAYER_NUMBER_SCALE = 0.55            # their text height compared with the tile's radius
+
+# Action tag pills (on the Player actions screen, the Actions editor and in a match)
+TAG_COLOURS = {
+    "move": (140, 200, 255),
+    "dribble": (120, 220, 160),
+    "pass": (255, 220, 120),
+    "lob": (255, 180, 110),
+    "shoot": (255, 135, 135),
+    "shove": (200, 160, 255),
+    "turn": (205, 205, 205),
+}
+TAG_TEXT_COLOUR = (20, 20, 20)
 TOOLTIP_BORDER_COLOUR = MID_GREY
 TEXT_COLOUR = BLACK                   # writing on the background and panels
 FAINT_TEXT_COLOUR = MID_GREY          # hints and greyed-out labels
@@ -81,7 +98,7 @@ REPLAY_FOLDER = "replays"
 
 # Fullscreen (F11, or the button on the main menu / pause menu; Save to
 # config.py keeps it): the game stays SCREEN_SIZE in the middle, black around it.
-FULLSCREEN = True
+FULLSCREEN = False
 DARK_MODE_COLOURS = {
     "BACKGROUND_COLOUR": (28, 30, 34),
     "TEXT_COLOUR": (232, 232, 235),
@@ -179,7 +196,7 @@ RIGHT, LEFT = 0, 3   # same values as hex_math.RIGHT / hex_math.LEFT
 # Chance, by which side of the carrier the tackler is on ("front" is the
 # three neighbouring tiles on the side the carrier faces, "behind" the other
 # three): for a tackle by moving across, where the tackler starts; for going
-# past, where the opponent is. Shields only count against moving across.
+# past, where the opponent is.
 TACKLE_CHANCE = {
     "front": 0.8,
     "behind": 0.4,
@@ -259,11 +276,6 @@ SHOT_CHANCE = {
 #               The step can cross the opposing carrier (a tackle), and
 #               pushing someone across your own carrier gives them a tackle.
 #               Can't be combined with "self", "ball", "shoot" or "lofted".
-#   "shield":   an amount from 0 to 1 taken off the chance of an opponent
-#               tackling the player by moving across them, e.g. 0.3
-#               turns an 80% tackle into 50%. Lasts until the start of their
-#               team's next turn, or until the player moves. Shields don't add
-#               up: a second one only counts if it's bigger.
 #   "shoot":    True to shoot at the goal, with a chance from SHOT_CHANCE.
 #               The player must have the ball at their feet by this point.
 #               A goal sends everyone back to kick-off and gives the next
@@ -277,6 +289,13 @@ SHOT_CHANCE = {
 #                 "goalkeeper"    - the player is a goalkeeper
 #                 "in_own_box"    - the player is in their own box
 #               (more can be added in actions.REQUIREMENTS)
+#   "tags":     list of tags shown with the action and used to filter the
+#               action list: "move", "dribble", "pass", "lob", "shoot",
+#               "shove", "turn". Usually left out: the tags are
+#               worked out from what the action does (moves the player =
+#               move, carries the ball = dribble, ball to a tile = pass, or
+#               lob if lofted, and shoot / shove / turn). A list here
+#               replaces that, e.g. "tags": ["pass", "move"].
 #
 # Offsets are axial (dq, dr) steps written for a player facing right. For a
 # player facing left they're mirrored left-to-right, so "forward" means
@@ -319,7 +338,9 @@ ACTIONS = {
     "backheel": {
         "requires": ["possession"],
         "ball": [(-1, -1), (-2, 1), (-2, 0), (-1, 0)],
+        "lofted": True,
     },
+
     "shoot": {
         "requires": ["possession"],
         "shoot": True,
@@ -339,12 +360,8 @@ ACTIONS = {
         "ball": [(1, 1), (2, -1), (3, -1), (2, 1), (2, -3), (-1, 3), (3, -2), (1, 2)],
     },
     "shove": {                  # push a neighbouring opponent straight back a tile and take their place
-        "face_movement": True,
         "shove": True,
-    },
-    "shield": {                 # protect the ball: tackles on you are less likely until your next turn
-        "requires": ["possession"],
-        "shield": 0.2,
+        "face_movement": True,
     },
     "turn and run": {
         "requires": ["possession"],
@@ -366,6 +383,13 @@ BASE_ACTIONS = ["reposition", "pass", "shoot", "turn"]           # outfield play
 KEEPER_BASE_ACTIONS = ["reposition", "pass", "throw", "turn"]    # goalkeepers
 ACTION_SLOTS = 8
 
+# Named lists of slot actions, to give players in one go from their panel on
+# the Formation / Team screen (saved from a player there too). Giving a player
+# a preset copies it: changing the preset later doesn't change them.
+ACTION_PRESETS = {
+    "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+}
+
 # Which way each team's players face at kick-off
 TEAM_FACING = {HOME: RIGHT, AWAY: LEFT}
 
@@ -380,27 +404,28 @@ FACING_HALF_WIDTH = 6  # half the width of the back edge
 # "slots" are the player's extra actions (names from ACTIONS, at most
 # ACTION_SLOTS), on top of their base actions; [] = base actions only.
 # Add "facing": RIGHT or LEFT to an entry to override TEAM_FACING, and
-# "role": "goalkeeper" for a keeper.
+# "role": "goalkeeper" for a keeper. "number" is the shirt number (1-99, each
+# only once per team); players without one get a random free number.
 
 # 2-2-1 formation plus a goalkeeper on each goal tile, Away a mirror image of
 # Home. On this 13 x 9 pitch the goals are (-2, 4) and (10, 4) and the centre
 # spot is (4, 4).
 INITIAL_SETUP = {
     HOME: [                                                   # attacking right
-        {"slots": ["drop-kick", "lob", "shove"], "position": (-2, 3), "role": "goalkeeper"},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (0, 2)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (-1, 4)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (2, 1)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (0, 5)},
-        {"slots": ["sprint", "pass and move", "backheel", "cross", "lob", "dribble", "shove", "turn and run"], "position": (2, 3)},
+        {"number": 13, "slots": [], "position": (-2, 3), "role": "goalkeeper"},
+        {"number": 27, "slots": [], "position": (0, 2)},
+        {"number": 59, "slots": [], "position": (-1, 4)},
+        {"number": 79, "slots": [], "position": (2, 1)},
+        {"number": 10, "slots": [], "position": (0, 5)},
+        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 3)},
     ],
     AWAY: [                                                   # attacking left
-        {"slots": ["drop-kick", "lob", "shove"], "position": (8, 3), "role": "goalkeeper"},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (7, 2)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (6, 4)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (6, 1)},
-        {"slots": ["sprint", "pass and move", "backheel", "shield", "cross", "lob", "dribble", "shove"], "position": (4, 5)},
-        {"slots": ["sprint", "pass and move", "backheel", "cross", "lob", "dribble", "shove", "turn and run"], "position": (4, 3)},
+        {"number": 33, "slots": [], "position": (8, 3), "role": "goalkeeper"},
+        {"number": 89, "slots": [], "position": (7, 2)},
+        {"number": 38, "slots": [], "position": (6, 4)},
+        {"number": 20, "slots": [], "position": (6, 1)},
+        {"number": 39, "slots": [], "position": (4, 5)},
+        {"number": 87, "slots": [], "position": (4, 3)},
     ],
 }
 INITIAL_BALL = (3, 3)  # centre spot

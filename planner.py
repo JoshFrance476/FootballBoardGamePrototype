@@ -47,7 +47,7 @@ SHORTLIST_MARGIN = 0.6          # a kind of plan only gets a place while its pla
 def signature(game):
     """Everything that decides what can happen next, so two plans reaching
     the same position (e.g. the same moves in another order) count once."""
-    players = frozenset((tile.coord, tile.player.team, tile.player.facing, tile.player.shield)
+    players = frozenset((tile.coord, tile.player.team, tile.player.facing)
                         for tile in game.board.tiles.values() if tile.player is not None)
     return (game.turn_number, game.over, game.active_team, game.board.ball, game.actions_remaining,
             players, frozenset(game.stepped), frozenset(game.had_ball), tuple(sorted(game.score.items())))

@@ -10,6 +10,7 @@ import importlib
 import json
 import math
 import os
+import random
 import re
 from collections import deque
 
@@ -18,7 +19,8 @@ import ai
 import config
 import theme
 from board import shift_top
-from hex_math import hex_distance, neighbours, rectangle_coords, row_is_short, row_start
+from hex_math import (RIGHT, hex_distance, hex_to_pixel, neighbours, rectangle_coords, row_is_short,
+                      row_start)
 
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.py")
 
@@ -27,7 +29,7 @@ EDITABLE = [
     "TURNS_PER_TEAM", "CONTROLLERS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
     "AI_MOVE_DELAY", "BOARD_COLS", "BOARD_ROWS", "KEEPER_BOX_RADIUS", "TACKLE_CHANCE",
     "START_POSSESSION_ACTIONS", "TACKLE_POSSESSION_ACTIONS", "RECEIVE_POSSESSION_ACTIONS",
-    "INTERCEPT_CHANCE", "LOFTED_MISS_CHANCE", "ACTION_SLOTS",
+    "INTERCEPT_CHANCE", "LOFTED_MISS_CHANCE", "ACTION_SLOTS", "ACTION_PRESETS",
     "SHIFTED_ROWS",
     "KEEPER_SAVE_CHANCE", "SHOT_CHANCE", "ACTIONS", "BASE_ACTIONS", "KEEPER_BASE_ACTIONS",
     "INITIAL_SETUP", "INITIAL_BALL",
@@ -38,7 +40,7 @@ EDITABLE = [
 
 # Keys of an action, in the order they're written out
 ACTION_KEY_ORDER = ["requires", "self", "ball", "lofted", "turn", "face_movement",
-                    "shoot", "shield", "shove"]
+                    "shoot", "shove", "tags"]
 
 _saved = {}   # EDITABLE values as they are in config.py
 
@@ -51,8 +53,68 @@ def _remember_saved():
 _remember_saved()
 
 
+# --- Shirt numbers ---
+
+NUMBERS = range(1, 100)
+
+
+def valid_number(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value in NUMBERS
+
+
+def free_number(team, rng=random):
+    """A random shirt number nobody in team has yet (None if all 99 are taken)."""
+    used = {e.get("number") for e in config.INITIAL_SETUP[team]}
+    free = [n for n in NUMBERS if n not in used]
+    return rng.choice(free) if free else None
+
+
+def assign_numbers():
+    """Give every player without a valid shirt number (or with a teammate's)
+    a random free one. These count as unsaved changes until Save to config.py."""
+    for team, entries in config.INITIAL_SETUP.items():
+        seen = set()
+        for entry in entries:
+            number = entry.get("number")
+            if valid_number(number) and number not in seen:
+                seen.add(number)
+            else:
+                entry.pop("number", None)
+        for entry in entries:
+            if "number" not in entry:
+                number = free_number(team)
+                if number is not None:
+                    entry["number"] = number
+
+
+def set_number(team, entry, number):
+    """Give entry this shirt number; a teammate who had it gets entry's old one."""
+    if not valid_number(number):
+        raise ValueError("Shirt numbers go from 1 to 99")
+    for other in config.INITIAL_SETUP[team]:
+        if other is not entry and other.get("number") == number:
+            if "number" in entry:
+                other["number"] = entry["number"]
+            else:
+                other.pop("number")
+    entry["number"] = number
+    changed()
+
+
+assign_numbers()
+
+
 def has_unsaved_changes():
     return any(getattr(config, name) != _saved[name] for name in EDITABLE)
+
+
+def set_action_slots(count):
+    """Change how many slots every player has; anyone with more is trimmed."""
+    config.ACTION_SLOTS = count
+    for _, entry in all_entries():
+        if len(entry.get("slots", [])) > count:
+            set_slots(entry, entry["slots"])     # trims to fit
+    changed()
 
 
 def changed():
@@ -66,6 +128,7 @@ def revert():
     actions_module.apply_config_defaults()
     theme.apply(fresh=True)
     _remember_saved()
+    assign_numbers()
     changed()
 
 
@@ -120,15 +183,16 @@ def mirror(coord, cols=None):
     return from_offset(row_length(row, cols) - 1 - col, row)
 
 
-def nearest_free(coord, taken, cols=None, rows=None):
-    """coord if it's on the board and free, else the closest tile that is."""
+def nearest_free(coord, taken, cols=None, rows=None, allowed=None):
+    """coord if it's on the board and free, else the closest tile that is
+    (and passes allowed(tile), if given)."""
     board = set(pitch_coords(cols, rows))
     if coord not in board:
         coord = min(board, key=lambda c: (hex_distance(c, coord), c))
     seen, queue = {coord}, deque([coord])
     while queue:
         current = queue.popleft()
-        if current not in taken:
+        if current not in taken and (allowed is None or allowed(current)):
             return current
         for n in sorted(neighbours(current)):
             if n in board and n not in seen:
@@ -226,16 +290,32 @@ def player_at(coord):
     return None
 
 
-def add_player(team):
-    """Add an outfield player on the free tile nearest the middle of team's half."""
+def in_own_half(team, coord):
+    """True if coord is in team's own half: wholly short of the halfway line
+    (a tile the line runs through counts as on it, so not allowed)."""
+    xs = [hex_to_pixel(q, r, 1)[0] for q, r in pitch_coords()]
+    middle = (min(xs) + max(xs)) / 2
+    x = hex_to_pixel(*coord, 1)[0]
+    if config.TEAM_FACING[team] == RIGHT:         # attacking right: their half is the left
+        return x < middle - 1e-6
+    return x > middle + 1e-6
+
+
+def add_player(team, own_half=False):
+    """Add an outfield player on the free tile nearest the middle of team's
+    half (with own_half, never on or past the halfway line)."""
     goal = own_goal(team)
     spot = centre_spot()
     middle = ((goal[0] + spot[0]) // 2, spot[1])
     taken = {entry["position"] for _, entry in all_entries()}
-    coord = nearest_free(middle, taken)
+    allowed = (lambda c: in_own_half(team, c)) if own_half else None
+    coord = nearest_free(middle, taken, allowed=allowed)
     if coord is None:
         return None
     entry = {"slots": [], "position": coord}
+    number = free_number(team)
+    if number is not None:
+        entry["number"] = number
     config.INITIAL_SETUP[team].append(entry)
     changed()
     return entry
@@ -328,12 +408,65 @@ def _name_lists():
     """Every list of action names: the base lists plus every player's slots
     (or old-style "actions" list)."""
     lists = [getattr(config, name) for name in ACTION_LISTS]
+    lists += [names for names in config.ACTION_PRESETS.values() if isinstance(names, list)]
     for _, entry in all_entries():
         for key in ("slots", "actions"):
             names = entry.get(key)
             if isinstance(names, list) and not any(names is existing for existing in lists):
                 lists.append(names)
     return lists
+
+
+# --- Action presets: named lists of slot actions to give players ---
+
+def preset_name_error(name, ignore=None):
+    """Why name can't be used for a preset (ignore: a preset being renamed), or None."""
+    if not name:
+        return "A preset needs a name"
+    if name != ignore and name in config.ACTION_PRESETS:
+        return f"There's already a preset called {name!r}"
+    return None
+
+
+def save_preset(name, entry):
+    """Save entry's slot actions as a new preset. Returns an error message or None."""
+    name = name.strip()
+    error = preset_name_error(name)
+    if error:
+        return error
+    config.ACTION_PRESETS[name] = list(slots(entry))
+    changed()
+    return None
+
+
+def overwrite_preset(name, entry):
+    config.ACTION_PRESETS[name] = list(slots(entry))
+    changed()
+
+
+def rename_preset(old, new):
+    """Rename a preset, keeping its place in the list. Returns an error message or None."""
+    new = new.strip()
+    error = preset_name_error(new, ignore=old)
+    if error:
+        return error
+    config.ACTION_PRESETS = {(new if name == old else name): names
+                             for name, names in config.ACTION_PRESETS.items()}
+    changed()
+    return None
+
+
+def delete_preset(name):
+    config.ACTION_PRESETS.pop(name, None)
+    changed()
+
+
+def apply_preset(entry, name):
+    """Fill entry's slots from a preset (a copy). Returns the preset's actions
+    that didn't go in: the player's base actions, or ones past ACTION_SLOTS."""
+    wanted = list(config.ACTION_PRESETS[name])
+    set_slots(entry, wanted)
+    return [n for n in wanted if n not in slots(entry)]
 
 
 def new_action():
@@ -509,12 +642,14 @@ def format_setup(old_lines):
             else:
                 first = f'"actions": {actions_source(entry["actions"])}'
             parts = [first, f'"position": {lit(tuple(entry["position"]))}']
+            if "number" in entry:
+                parts.insert(0, f'"number": {lit(entry["number"])}')
             if "role" in entry:
                 parts.append(f'"role": {lit(entry["role"])}')
             if "facing" in entry:
                 parts.append(f'"facing": {facing_name(entry["facing"])}')
             extra = [f"{lit(k)}: {lit(v)}" for k, v in entry.items()
-                     if k not in ("slots", "actions", "position", "role", "facing")]
+                     if k not in ("number", "slots", "actions", "position", "role", "facing")]
             line = "        {" + ", ".join(parts + extra) + "},"
             lines.append(with_comment(line, comments.get(tuple(entry["position"])), 62))
         lines.append("    ],")
@@ -529,6 +664,11 @@ def format_setting(name, old_lines):
         return format_setup(old_lines)
     if name in ("TACKLE_CHANCE", "SHOT_CHANCE", "KEEPER_SAVE_CHANCE"):
         return format_chance_table(name, value, old_lines)
+    if name == "ACTION_PRESETS":
+        if not value:
+            return f"{name} = {{}}"
+        rows = [wrap_list(f"    {lit(preset)}: ", list(names)) + "," for preset, names in value.items()]
+        return "\n".join([f"{name} = {{"] + rows + ["}"])
     if name in ("CONTROLLERS", "ACTIONS_PER_TURN"):
         return f"{name} = {{" + ", ".join(f"{team_key(t)}: {lit(c)}"
                                           for t, c in value.items()) + "}"

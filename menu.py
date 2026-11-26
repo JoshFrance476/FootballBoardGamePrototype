@@ -20,11 +20,12 @@ import settings
 import theme
 import ui
 from ai import AIController
-from board import Board
+from board import Board, shift_top
 from game import Game
-from hex_math import RIGHT, LEFT, SQRT3, hex_corners, hex_to_pixel, pixel_to_hex, point_in_hex
+from hex_math import (RIGHT, LEFT, SQRT3, flipped, hex_corners, hex_to_pixel, neighbours,
+                      offset_for_facing, pixel_to_hex, point_in_hex)
 from render import (FULL_TIME_CHOICES, action_at_pixel, end_turn_button, full_time_button_at_pixel,
-                    tile_at_pixel, tile_centre, hex_size)
+                    pitch_area, tile_at_pixel, tile_centre, hex_size)
 
 WIDTH, HEIGHT = config.SCREEN_SIZE
 BACK_RECT = (20, HEIGHT - 56, 120, 40)
@@ -119,27 +120,23 @@ class MainMenu(Screen):
             return (x, y + i * (h + gap), w, h)
 
         self.widgets = [
-            ui.Button(row(0), "Play", self.play, enabled=lambda: self.error is None),
-            ui.Button(row(1), "Rankings", lambda: app.push(RankingsScreen(app))),
+            ui.Button(row(0), "Quick play", lambda: app.push(QuickPlayScreen(app))),
+            ui.Button(row(1), "Campaign", lambda: app.push(CampaignScreen(app))),
             ui.Button(row(2), "Replays", lambda: app.push(ReplayListScreen(app))),
-            ui.Button(row(3), "Match settings", lambda: app.push(MatchScreen(app))),
+            ui.Button(row(3), "Settings", lambda: app.push(MatchScreen(app))),
             ui.Button(row(4), "Pitch and rules", lambda: app.push(RulesScreen(app))),
-            ui.Button(row(5), "Formation", lambda: app.push(FormationScreen(app))),
-            ui.Button(row(6), "Actions", lambda: app.push(ActionsScreen(app))),
-            ui.Button(row(7), "Save to config.py", self.save,
+            ui.Button(row(5), "Actions", lambda: app.push(ActionsScreen(app))),
+            ui.Button(row(6), "Save to config.py", self.save,
                       enabled=lambda: self.error is None and settings.has_unsaved_changes()),
-            Confirm(row(8), "Revert to config.py", "Click again to revert", self.revert,
+            Confirm(row(7), "Reload from config.py", "Click again to reload", self.revert,
                     enabled=settings.has_unsaved_changes),
-            ui.Button(row(9), "Quit", app.quit),
+            ui.Button(row(8), "Quit", app.quit),
             dark_mode_button((WIDTH - 170, 20, 150, 34)),
             fullscreen_button(app, (WIDTH - 170, 60, 150, 34)),
         ]
 
     def back(self):
         pass   # Esc on the main menu does nothing
-
-    def play(self):
-        self.app.push(GameScreen(self.app))
 
     def save(self):
         try:
@@ -152,14 +149,14 @@ class MainMenu(Screen):
 
     def revert(self):
         settings.revert()
-        self.message = "Reverted to config.py"
+        self.message = "Reloaded config.py (unsaved changes thrown away)"
 
     def update(self):
         self.error, self.notes = check_config()
 
     def draw(self, screen):
         super().draw(screen)
-        area = pygame.Rect(40, 486, WIDTH - 80, HEIGHT - 496)
+        area = pygame.Rect(40, 450, WIDTH - 80, HEIGHT - 460)
         if self.error:
             ui.wrapped(screen, "Can't play yet: " + self.error, area, colour=ui.ERROR_COLOUR)
             return
@@ -172,15 +169,95 @@ class MainMenu(Screen):
         ui.wrapped(screen, "\n".join(lines), area, colour=ui.FAINT_TEXT_COLOUR)
 
 
-# --- Match settings ---
+# --- Quick play ---
+
+class QuickPlayScreen(Screen):
+    """A one-off match with the current settings: Play, who plays each team,
+    and the formation (each player's starting tile and actions)."""
+    title = "Quick play"
+
+    def __init__(self, app):
+        super().__init__(app)
+        self.error, self.notes = None, []
+        w, h, gap = 280, 40, 8
+        x, y = (WIDTH - w) // 2, 100
+
+        def row(i):
+            return (x, y + i * (h + gap), w, h)
+
+        def controller(team, i):
+            return ui.Choice(((WIDTH - 520) // 2, y + i * (h + gap), 520, 36),
+                             f"{config.TEAM_NAMES[team]} played by",
+                             [("human", "Human"), ("ai", "Computer")],
+                             lambda: config.CONTROLLERS[team],
+                             lambda v: self.set_controller(team, v))
+
+        self.widgets = [
+            ui.Button(row(0), "Play", self.play, enabled=lambda: self.error is None),
+            ui.Button(row(1), "Formation", lambda: app.push(FormationScreen(app))),
+            controller(config.HOME, 3),
+            controller(config.AWAY, 4),
+            ui.Button(row(6), "Back", self.back),
+        ]
+
+    def set_controller(self, team, value):
+        config.CONTROLLERS[team] = value
+        settings.changed()
+
+    def play(self):
+        self.app.push(GameScreen(self.app))
+
+    def update(self):
+        self.error, self.notes = check_config()
+
+    def draw(self, screen):
+        super().draw(screen)
+        if self.error:
+            ui.wrapped(screen, "Can't play yet: " + self.error,
+                       pygame.Rect(40, 450, WIDTH - 80, HEIGHT - 460), colour=ui.ERROR_COLOUR)
+
+
+# --- Campaign ---
+
+class CampaignScreen(Screen):
+    """The campaign: climb the rankings with your team (config's Home team).
+    Challenge opens the rankings table, Team edits your players (the
+    Formation screen with just the Home side), Exit goes back."""
+    title = "Campaign"
+
+    def __init__(self, app):
+        super().__init__(app)
+        w, h, gap = 280, 40, 8
+        x, y = (WIDTH - w) // 2, 120
+
+        def row(i):
+            return (x, y + i * (h + gap), w, h)
+
+        self.widgets = [
+            ui.Button(row(0), "Challenge", lambda: app.push(RankingsScreen(app))),
+            ui.Button(row(1), "Team", lambda: app.push(FormationScreen(app, teams=(config.HOME,)))),
+            ui.Button(row(3), "Exit", self.back),
+        ]
+
+    def draw(self, screen):
+        super().draw(screen)
+        board = ladder(self.app)
+        if board.at_top():
+            line = f"You're #1 with {board.rating} points!"
+        else:
+            line = f"You're #{board.place()} of {board.size + 1} with {board.rating} points."
+        ui.text(screen, line, (WIDTH // 2, 76), size=16, colour=ui.FAINT_TEXT_COLOUR, anchor="midtop")
+
+
+# --- Settings ---
 
 class MatchScreen(Screen):
-    title = "Match settings"
+    title = "Settings"
 
     def __init__(self, app):
         super().__init__(app)
         x, w, h = 140, 520, 36
-        rows = iter(range(90, 600, 48))
+        rows = iter(range(84, 600, 46))
 
         def controller(team):
             return ui.Choice((x, next(rows), w, h), f"{config.TEAM_NAMES[team]} played by",
@@ -209,6 +286,8 @@ class MatchScreen(Screen):
             controller(config.AWAY),
             actions_per_turn(config.HOME),
             actions_per_turn(config.AWAY),
+            ui.Stepper((x, next(rows), w, h), "Action slots per player", lambda: config.ACTION_SLOTS,
+                       settings.set_action_slots, 1, 0, 12),
             ui.Stepper((x, next(rows), w, h), "Turns per team", lambda: config.TURNS_PER_TEAM,
                        setter("TURNS_PER_TEAM"), 1, 0, 99,
                        lambda v: "No limit" if v == 0 else str(v)),
@@ -351,202 +430,163 @@ class RulesScreen(Screen):
 # --- Formation ---
 
 class FormationScreen(Screen):
-    """Drag players to set where they start. Click one to edit them."""
+    """Drag players (and the ball) to set where they start. Click a player to
+    open their panel on the right: their settings, base actions and slots.
+    Hovering an action shows on the pitch where it can take the player and
+    the ball from where they stand. Click a slot to pick an action for it.
+    The panel is on the left, with the pitch shrunk to fit beside it. A
+    player (or the ball) only moves if it's actually dragged, so clicking
+    one never moves it even though the pitch shifts as the panel opens."""
 
-    def __init__(self, app):
+    PANEL_W = 280
+    PITCH_WITH_PANEL = pygame.Rect(296, 28, 496, 512)
+    PITCH_ALONE = pygame.Rect(10, 28, 780, 512)
+    DRAG_DISTANCE = 6           # pixels the mouse must move before it's a drag
+    ROW_H = 24                  # base action rows
+    SLOT_TOP, SLOT_BOTTOM = 230, 414
+    PRESET_TOP, PRESET_BOTTOM, PRESET_ROW = 118, 476, 52
+    PRESET_BUTTONS = [("rename", "Rename", 54), ("overwrite", "Overwrite", 66), ("delete", "Delete", 50)]
+    LIST_TOP, LIST_BOTTOM, LIST_ROW = 174, 444, 28
+    FILTER_SIZE = 12
+
+    def __init__(self, app, teams=None):
         super().__init__(app)
+        # Which teams are shown and edited: both, or just Home for the campaign's Team
+        # screen (then the other team, the ball and kick-off spot are left alone,
+        # and players have to start in their own half)
+        self.teams = tuple(teams) if teams else (config.HOME, config.AWAY)
         self.selected = None        # (team, entry)
         self.dragging = None        # "player" or "ball"
         self.drag_from = None
         self.mouse = (0, 0)
+        self.press_at = (0, 0)      # where the mouse went down on the pitch
         self.placing_ball = False
-        w, h, gap = 150, 40, 8
-        y1, y2 = HEIGHT - 2 * h - 22, HEIGHT - h - 12
+        self.picking = None         # slot index being chosen for, or None
+        self.presets_open = False   # the panel shows the presets list
+        self.armed = (None, None, 0.0)  # (preset, "delete"/"overwrite", until) awaiting a second click
+        self.slot_drag = None       # {"index", "start"} while pressing on a filled slot
+        self.filter = []            # tags the picker's actions must all have
+        self.note = ""
+        self.list = ScrollList((0, self.LIST_TOP, self.PANEL_W, self.LIST_BOTTOM - self.LIST_TOP),
+                               self.LIST_ROW, lambda: len(self.shown()))
+        self.preset_list = ScrollList((0, self.PRESET_TOP, self.PANEL_W, self.PRESET_BOTTOM - self.PRESET_TOP),
+                                      self.PRESET_ROW, lambda: len(config.ACTION_PRESETS))
+        self.build()
+
+    @property
+    def panel(self):
+        return pygame.Rect(8, 28, self.PANEL_W, 512)
+
+    # Widgets: the team-wide bar along the bottom, then the panel's
+
+    def build(self):
+        w, h, y = 150, 40, HEIGHT - 52
 
         def col(i):
-            return 12 + i * (w + gap)
+            return 12 + i * (w + 8)
 
-        has_selection = lambda: self.selected is not None
-        self.widgets = [
-            ui.Button((col(0), y1, w, h), "Add Home player", lambda: self.add(config.HOME)),
-            ui.Button((col(1), y1, w, h), "Add Away player", lambda: self.add(config.AWAY)),
-            ui.Button((col(2), y1, w, h), "Mirror Home to Away", settings.mirror_home_to_away),
-            ui.Toggle((col(3), y1, w, h), "Place ball", lambda: self.placing_ball,
-                      lambda v: setattr(self, "placing_ball", v)),
-            ui.Button((col(4), y1, w - 20, h), "Back", self.back),
-            ui.Toggle((col(0), y2, w, h), "Goalkeeper",
-                      lambda: has_selection() and self.selected[1].get("role") == "goalkeeper",
-                      self.set_keeper, enabled=has_selection),
-            ui.Choice((col(1), y2, 3 * 96 + 8, h), "",
-                      [(None, "Team way"), (RIGHT, "Face right"), (LEFT, "Face left")],
-                      lambda: self.selected[1].get("facing") if has_selection() else "none",
-                      self.set_facing, option_width=96, enabled=has_selection),
-            ui.Button((col(3), y2, w, h), "Remove player", self.remove, enabled=has_selection),
-            ui.Button((col(4), y2, w - 20, h), "Actions...", self.edit_actions, enabled=has_selection),
+        if self.both_teams():
+            widgets = [
+                ui.Button((col(0), y, w, h), "Add Home player", lambda: self.add(config.HOME)),
+                ui.Button((col(1), y, w, h), "Add Away player", lambda: self.add(config.AWAY)),
+                ui.Button((col(2), y, w, h), "Mirror Home to Away", self.mirror_formation),
+                ui.Toggle((col(3), y, w, h), "Place ball", lambda: self.placing_ball,
+                          lambda v: setattr(self, "placing_ball", v)),
+                ui.Button((col(4), y, WIDTH - 12 - col(4), h), "Back", self.leave),
+            ]
+        else:
+            team = self.teams[0]
+            widgets = [
+                ui.Button((col(0), y, w, h), "Add player", lambda: self.add(team)),
+                ui.Button((col(4), y, WIDTH - 12 - col(4), h), "Back", self.leave),
+            ]
+        if self.selected is not None:
+            if self.picking is not None:
+                widgets += self.picker_widgets()
+            elif self.presets_open:
+                widgets += self.presets_widgets()
+            else:
+                widgets += self.panel_widgets()
+        self.widgets = widgets
+        # The panel's lists follow the panel to its side
+        for scroll in (self.list, self.preset_list):
+            scroll.rect.left = self.panel.left
+            scroll.bar.right = self.panel.right
+
+    def panel_widgets(self):
+        x, w = self.panel.left, self.panel.width
+        other = config.TEAM_NAMES[config.AWAY if self.team == config.HOME else config.HOME]
+        copy_label = "Copy to keepers" if self.keeper() else "Copy to teammates"
+        widgets = [
+            ui.Button((self.panel.right - 28, self.panel.top, 28, 24), "x", self.close, size=14),
+            ui.TextBox((self.panel.right - 92, self.panel.top, 56, 24),
+                       lambda: str(self.entry.get("number", "")), self.set_number),
+            ui.Toggle((x, 56, 92, 26), "Goalkeeper", lambda: self.keeper(), self.set_keeper, size=14),
+            ui.Button((x, 418, (w - 6) // 2, 24), "Presets", self.open_presets, size=14),
+            ui.Button((x + (w + 6) // 2, 418, (w - 6) // 2, 24), "Save as preset", self.ask_preset_name,
+                      size=14),
+        ]
+        if self.both_teams():
+            widgets += [
+                ui.Choice((x + 98, 56, w - 98, 26), "",
+                          [(None, "Team way"), (RIGHT, "Right"), (LEFT, "Left")],
+                          lambda: self.entry.get("facing"), self.set_facing, option_width=58),
+                ui.Button((x, 450, (w - 6) // 2, 26), copy_label, self.copy, size=14),
+                ui.Button((x + (w + 6) // 2, 450, (w - 6) // 2, 26), f"Mirror to {other}",
+                          self.mirror, size=14),
+                Confirm((x, 512, w, 26), "Remove player", "Click again to remove", self.remove),
+            ]
+        else:
+            # The campaign's Team screen: players face the team's way, and the
+            # squad can grow but not shrink
+            widgets.append(ui.Button((x, 450, w, 26), copy_label, self.copy, size=14))
+        return widgets
+
+    def presets_widgets(self):
+        return [ui.Button((self.panel.left, 86, 70, 24), "< Back", self.close_presets, size=14)]
+
+    def picker_widgets(self):
+        x, w = self.panel.left, self.panel.width
+        filled = self.picking < len(self.slots())
+        return [
+            ui.Button((x, 86, 70, 24), "< Back", self.close_picker, size=14),
+            ui.Button((x + w - 90, 86, 90, 24), "Clear filter", self.clear_filter, size=13,
+                      enabled=lambda: bool(self.filter)),
+            ui.Button((x, 450, w, 26), "Empty this slot", self.empty_slot, size=14,
+                      enabled=lambda: filled),
         ]
 
-    def edit_actions(self):
-        self.app.push(PlayerActionsScreen(self.app, *self.selected))
+    # Who's selected
 
-    # Edits
+    def both_teams(self):
+        return len(self.teams) > 1
 
-    def add(self, team):
-        entry = settings.add_player(team)
-        if entry is not None:
-            self.selected = (team, entry)
+    def own_half_only(self):
+        """Players can't be put on or past the halfway line (the Team screen)."""
+        return not self.both_teams()
 
-    def set_keeper(self, keeper):
-        settings.set_keeper(*self.selected, keeper)
+    def allowed_tile(self, team, coord):
+        return not self.own_half_only() or settings.in_own_half(team, coord)
 
-    def set_facing(self, facing):
-        entry = self.selected[1]
-        if facing is None:
-            entry.pop("facing", None)
-        else:
-            entry["facing"] = facing
-        settings.changed()
+    def past_halfway(self):
+        """Shown players who start on or past the halfway line (from before the rule)."""
+        if not self.own_half_only():
+            return []
+        return [(t, e) for t, e in settings.all_entries()
+                if t in self.teams and not settings.in_own_half(t, tuple(e["position"]))]
 
-    def remove(self):
-        settings.remove_player(self.selected[1])
-        self.selected = None
+    def own_player_at(self, coord):
+        """(team, entry) of a shown team's player starting on coord, or None."""
+        found = settings.player_at(coord)
+        return found if found is not None and found[0] in self.teams else None
 
-    # Input
+    @property
+    def team(self):
+        return self.selected[0]
 
-    def board(self):
-        return Board(config.BOARD_COLS, config.BOARD_ROWS)
-
-    def handle(self, event):
-        if super().handle(event):
-            return True
-        board = self.board()
-        if event.type == pygame.MOUSEMOTION:
-            self.mouse = event.pos
-        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            self.mouse = event.pos
-            tile = tile_at_pixel(event.pos, board)
-            if tile is None:
-                self.selected = None
-                return False
-            if self.placing_ball:
-                config.INITIAL_BALL = tile.coord
-                self.placing_ball = False
-                settings.changed()
-                return True
-            found = settings.player_at(tile.coord)
-            if found is not None:
-                self.selected = found
-                self.dragging, self.drag_from = "player", tile.coord
-            elif tile.coord == config.INITIAL_BALL:
-                self.dragging, self.drag_from = "ball", tile.coord
-            else:
-                self.selected = None
-            return True
-        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.dragging:
-            tile = tile_at_pixel(event.pos, board)
-            if tile is not None and tile.coord != self.drag_from:
-                if self.dragging == "ball":
-                    config.INITIAL_BALL = tile.coord
-                else:
-                    other = settings.player_at(tile.coord)
-                    if other is not None:   # swap places
-                        other[1]["position"] = self.drag_from
-                    self.selected[1]["position"] = tile.coord
-                settings.changed()
-            self.dragging = None
-            return True
-        return False
-
-    # Drawing
-
-    def draw(self, screen):
-        screen.fill(config.BACKGROUND_COLOUR)
-        renderer = self.app.renderer
-        board = self.board()
-        hidden = self.drag_from if self.dragging == "player" else None
-        for tile in board:
-            border = None
-            if self.selected is not None and tile.coord == self.selected[1]["position"]:
-                border = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
-            if tile.coord == hidden:
-                player, tile.player = tile.player, None
-                renderer.draw_tile(tile, border, board)
-                tile.player = player
-            else:
-                renderer.draw_tile(tile, border, board)
-        if self.dragging != "ball":
-            renderer.draw_ball(config.INITIAL_BALL)
-        # What's being dragged follows the mouse
-        if self.dragging == "player":
-            team, entry = self.selected
-            colour = config.KEEPER_COLOURS[team] if entry.get("role") == "goalkeeper" \
-                else config.TEAM_COLOURS[team]
-            pygame.draw.polygon(screen, colour, hex_corners(self.mouse, hex_size()))
-            renderer.draw_facing(self.mouse, entry.get("facing", config.TEAM_FACING[team]))
-        elif self.dragging == "ball":
-            pygame.draw.circle(screen, config.BALL_COLOUR, self.mouse, 8)
-            pygame.draw.circle(screen, config.BLACK, self.mouse, 8, 1)
-
-        counts = "    ".join(f"{config.TEAM_NAMES[t]}: {len(e)} players"
-                             for t, e in config.INITIAL_SETUP.items())
-        ui.text(screen, "Formation", (10, 4), bold=True)
-        ui.text(screen, counts, (WIDTH - 10, 4), anchor="topright")
-        if self.placing_ball:
-            hint = "Click a tile to put the ball there"
-        elif self.selected is not None:
-            entry = self.selected[1]
-            filled = len(entry["slots"]) if "slots" in entry else None
-            hint = (f"Selected: {filled} of {config.ACTION_SLOTS} slots filled" if filled is not None
-                    else f"Selected: old-style actions list ({len(entry.get('actions', []))})")
-        else:
-            hint = "Drag players or the ball; click a player to edit"
-        ui.text(screen, hint, (WIDTH // 2 - 40, 5), size=15, colour=ui.FAINT_TEXT_COLOUR,
-                anchor="midtop")
-        for widget in self.widgets:
-            widget.draw(screen)
-
-
-# --- One player's actions ---
-
-class PlayerActionsScreen(Screen):
-    """A player's actions: their base actions (always there) and their slots,
-    filled by dragging actions from the list on the right. Drag a slot to
-    reorder it, or off the slots (or right-click it) to empty it. Clicking an
-    action puts it in the next free slot. Prev / Next go through the players."""
-
-    LIST_X, LIST_W, CHIP_H, CHIP_GAP = 370, 400, 28, 6
-    SLOT_X, SLOT_W = 30, 300
-    BASE_TOP, SLOT_TOP = 116, 262
-
-    def __init__(self, app, team, entry):
-        super().__init__(app)
-        self.title = "Player actions"
-        self.team, self.entry = team, entry
-        self.drag = None            # {"name", "from_slot", "start"} while dragging
-        self.mouse = (0, 0)
-        self.note = ""
-        y = HEIGHT - 48
-
-        def set_slot_count(v):
-            config.ACTION_SLOTS = v
-            for _, entry in settings.all_entries():
-                if len(entry.get("slots", [])) > v:
-                    settings.set_slots(entry, entry["slots"])     # trims to fit
-            settings.changed()
-
-        self.widgets = [
-            ui.Button((WIDTH - 230, 14, 100, 30), "< Prev", lambda: self.step_player(-1)),
-            ui.Button((WIDTH - 120, 14, 100, 30), "Next >", lambda: self.step_player(1)),
-            ui.Stepper((self.SLOT_X, 512, self.SLOT_W, 28), "Slots per player",
-                       lambda: config.ACTION_SLOTS, set_slot_count, 1, 0, 12),
-            ui.Button((20, y, 110, 38), "Back", self.back),
-            ui.Button((140, y, 250, 38), lambda: "Copy to keepers" if self.keeper() else
-                      "Copy to outfield teammates", self.copy),
-            ui.Button((400, y, 250, 38),
-                      lambda: f"Mirror to {config.TEAM_NAMES[config.AWAY if self.team == config.HOME else config.HOME]}",
-                      self.mirror),
-        ]
-
-    # Who and what
+    @property
+    def entry(self):
+        return self.selected[1]
 
     def keeper(self):
         return self.entry.get("role") == "goalkeeper"
@@ -558,15 +598,77 @@ class PlayerActionsScreen(Screen):
         from board import base_actions
         return base_actions(self.entry)
 
-    def choices(self):
-        """Actions that can go in a slot: everything but the player's base actions."""
-        return [name for name in config.ACTIONS if name not in self.base()]
+    def facing(self):
+        return self.entry.get("facing", config.TEAM_FACING[self.team])
 
-    def step_player(self, step):
-        players = settings.all_entries()
-        index = next(i for i, (_, e) in enumerate(players) if e is self.entry)
-        self.team, self.entry = players[(index + step) % len(players)]
-        self.note = ""
+    def select(self, found):
+        changed = found is None or self.selected is None or found[1] is not self.selected[1]
+        self.selected = found
+        if changed:
+            self.picking, self.presets_open, self.note = None, False, ""
+        self.build()
+
+    def close(self):
+        self.select(None)
+
+    def leave(self):
+        self.app.pop()
+
+    def back(self):
+        """Esc: out of the picker or presets, then close the panel, then leave."""
+        if self.picking is not None:
+            self.close_picker()
+        elif self.presets_open:
+            self.close_presets()
+        elif self.selected is not None:
+            self.close()
+        else:
+            self.leave()
+
+    # Team-wide edits
+
+    def add(self, team):
+        entry = settings.add_player(team, own_half=self.own_half_only())
+        if entry is not None:
+            self.select((team, entry))
+
+    def mirror_formation(self):
+        settings.mirror_home_to_away()
+        if self.selected is not None and not any(e is self.entry for _, e in settings.all_entries()):
+            self.close()
+
+    # The selected player's edits
+
+    def set_keeper(self, keeper):
+        settings.set_keeper(self.team, self.entry, keeper)
+        self.build()
+
+    def set_number(self, text):
+        """From the number box: 1-99; a teammate with that number swaps with them."""
+        try:
+            number = int(text.strip().lstrip("#"))
+            if not 1 <= number <= 99:
+                raise ValueError
+        except ValueError:
+            self.note = "Shirt numbers go from 1 to 99"
+            return
+        swapped = next((e for e in config.INITIAL_SETUP[self.team]
+                        if e is not self.entry and e.get("number") == number), None)
+        old = self.entry.get("number")
+        settings.set_number(self.team, self.entry, number)
+        self.note = (f"Now #{number}; their teammate took #{old}" if swapped is not None and old
+                     else f"Now #{number}")
+
+    def set_facing(self, facing):
+        if facing is None:
+            self.entry.pop("facing", None)
+        else:
+            self.entry["facing"] = facing
+        settings.changed()
+
+    def remove(self):
+        settings.remove_player(self.entry)
+        self.close()
 
     def copy(self):
         settings.copy_slots_to_teammates(self.team, self.entry)
@@ -580,67 +682,280 @@ class PlayerActionsScreen(Screen):
             team, entry = match
             self.note = f"Copied to the {config.TEAM_NAMES[team]} player at {tuple(entry['position'])}"
 
-    # Layout
+    # Presets
+
+    def open_presets(self):
+        self.presets_open = True
+        self.preset_list.scroll_to(0)
+        self.build()
+
+    def close_presets(self):
+        self.presets_open = False
+        self.build()
+
+    def ask_preset_name(self):
+        def save(name):
+            error = settings.save_preset(name, self.entry)
+            self.note = error or f"Saved their actions as the {name.strip()!r} preset"
+        self.app.push(NoteScreen(self.app, "Name for a preset of this player's actions", "", save, self))
+
+    def give_preset(self, name):
+        left_out = settings.apply_preset(self.entry, name)
+        self.note = f"Gave them the {name!r} preset"
+        if left_out:
+            self.note += f" (left out: {', '.join(left_out)})"
+        self.close_presets()
+
+    def rename_preset(self, name):
+        def rename(new):
+            error = settings.rename_preset(name, new)
+            self.note = error or f"Renamed {name!r} to {new.strip()!r}"
+        self.app.push(NoteScreen(self.app, f"New name for the {name!r} preset", name, rename, self))
+
+    def preset_button_rects(self, top):
+        """{button: rect} for the small buttons on a preset row starting at top."""
+        rects, right = {}, self.preset_list.bar.left - 6
+        for key, _, width in reversed(self.PRESET_BUTTONS):
+            rects[key] = pygame.Rect(right - width, top + 5, width, 19)
+            right -= width + 4
+        return rects
+
+    def preset_row_at(self, pos):
+        """(preset name, button key or None) under pos, or (None, None)."""
+        index = self.preset_list.row_at(pos)
+        if index is None:
+            return None, None
+        name = list(config.ACTION_PRESETS)[index]
+        top = self.preset_list.row_top(index)
+        for key, rect in self.preset_button_rects(top).items():
+            if rect.collidepoint(pos):
+                return name, key
+        return name, None
+
+    def preset_armed(self, name, key):
+        preset, armed_key, until = self.armed
+        return preset == name and armed_key == key and time.perf_counter() < until
+
+    def handle_presets(self, event):
+        if event.type == pygame.MOUSEWHEEL:
+            return self.preset_list.rect.collidepoint(ui.mouse_pos()) and self.preset_list.handle(event)
+        if self.preset_list.handle(event):
+            return True
+        if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
+            return False
+        name, key = self.preset_row_at(event.pos)
+        if name is None:
+            return False
+        if key is None:
+            self.give_preset(name)
+        elif key == "rename":
+            self.rename_preset(name)
+        elif not self.preset_armed(name, key):
+            self.armed = (name, key, time.perf_counter() + 3.0)     # click again to confirm
+        elif key == "delete":
+            settings.delete_preset(name)
+            self.armed = (None, None, 0.0)
+            self.note = f"Deleted the {name!r} preset"
+            self.preset_list.scroll_to(self.preset_list.scroll)
+        else:
+            settings.overwrite_preset(name, self.entry)
+            self.armed = (None, None, 0.0)
+            self.note = f"The {name!r} preset now has this player's actions"
+        return True
+
+    # Slots and the picker
+
+    def open_picker(self, index):
+        self.picking = min(index, len(self.slots()))
+        self.list.scroll_to(0)
+        self.build()
+
+    def close_picker(self):
+        self.picking = None
+        self.build()
+
+    def choose(self, name):
+        names = list(self.slots())
+        index = self.picking
+        if name in names:                       # in another slot: move it here
+            old = names.index(name)
+            names.pop(old)
+            index = min(index, len(names))
+            names.insert(index, name)
+        elif index < len(names):
+            names[index] = name                 # replace
+        else:
+            names.append(name)
+        settings.set_slots(self.entry, names)
+        self.note = ""
+        self.close_picker()
+
+    def empty_slot(self):
+        names = list(self.slots())
+        if self.picking < len(names):
+            self.note = f"Took {names.pop(self.picking)} out"
+            settings.set_slots(self.entry, names)
+        self.close_picker()
+
+    def choices(self):
+        return [name for name in config.ACTIONS if name not in self.base()]
+
+    def shown(self):
+        return [name for name in self.choices()
+                if all(tag in actions_module.action_tags(name) for tag in self.filter)]
+
+    def toggle_filter(self, tag):
+        if tag in self.filter:
+            self.filter.remove(tag)
+        else:
+            self.filter.append(tag)
+        self.list.scroll_to(0)
+
+    def clear_filter(self):
+        self.filter = []
+        self.list.scroll_to(0)
+
+    # Panel layout
+
+    def base_rect(self, i):
+        return pygame.Rect(self.panel.left, 110 + i * self.ROW_H, self.panel.width, self.ROW_H - 3)
 
     def slot_height(self):
         count = max(1, config.ACTION_SLOTS)
-        return max(18, min(30, (504 - self.SLOT_TOP) // count))
+        return max(16, min(26, (self.SLOT_BOTTOM - self.SLOT_TOP) // count))
 
-    def slot_rect(self, index):
+    def slot_rect(self, i):
         h = self.slot_height()
-        return pygame.Rect(self.SLOT_X, self.SLOT_TOP + index * h, self.SLOT_W, h - 4)
-
-    def slot_area(self):
-        if config.ACTION_SLOTS == 0:
-            return pygame.Rect(self.SLOT_X, self.SLOT_TOP, 0, 0)
-        return self.slot_rect(0).union(self.slot_rect(config.ACTION_SLOTS - 1)).inflate(10, 10)
-
-    def chip_rects(self):
-        names = self.choices()
-        columns = 2 if len(names) <= 22 else 3
-        width = (self.LIST_W - (columns - 1) * self.CHIP_GAP) // columns
-        rects = {}
-        for i, name in enumerate(names):
-            col, row = i % columns, i // columns
-            rects[name] = pygame.Rect(self.LIST_X + col * (width + self.CHIP_GAP),
-                                      self.BASE_TOP + row * (self.CHIP_H + self.CHIP_GAP),
-                                      width, self.CHIP_H)
-        return rects
+        return pygame.Rect(self.panel.left, self.SLOT_TOP + i * h, self.panel.width, h - 3)
 
     def slot_at(self, pos):
-        """The slot index under pos (any slot, filled or not), or None."""
         for i in range(config.ACTION_SLOTS):
-            if self.slot_rect(i).inflate(0, 4).collidepoint(pos):
+            if self.slot_rect(i).inflate(0, 3).collidepoint(pos):
                 return i
         return None
 
-    # Dragging
+    def filter_rects(self):
+        """[(tag, rect)] for the picker's tag filter: two rows of four."""
+        w, gap = (self.panel.width - 3 * 6) // 4, 6
+        return [(tag, pygame.Rect(self.panel.left + (i % 4) * (w + gap), 118 + (i // 4) * 26, w, 22))
+                for i, tag in enumerate(actions_module.TAGS)]
 
-    def drop(self, name, from_slot, pos):
-        names = list(self.slots())
-        if from_slot is not None:
-            names.pop(from_slot)
-        target = self.slot_at(pos)
-        if target is None:
-            if from_slot is not None:
-                self.note = f"Took {name} out"
-            settings.set_slots(self.entry, names)
-            return
-        if from_slot is None and name in names:
-            return                                          # already has it
-        if from_slot is None and len(names) >= config.ACTION_SLOTS:
-            names[min(target, len(names) - 1)] = name       # full: swap it in
-        else:
-            names.insert(min(target, len(names)), name)
-        settings.set_slots(self.entry, names)
-        self.note = ""
+    def row_rects(self):
+        """{name: rect} for the picker's listed actions in view."""
+        rects = {}
+        width = self.list.bar.left - 4 - self.panel.left
+        for i, name in enumerate(self.shown()):
+            top = self.list.row_top(i)
+            if top + self.LIST_ROW > self.LIST_TOP and top < self.LIST_BOTTOM:
+                rects[name] = pygame.Rect(self.panel.left, top, width, self.LIST_ROW - 3)
+        return rects
+
+    def row_at(self, pos):
+        index = self.list.row_at(pos)
+        if index is None:
+            return None
+        name = self.shown()[index]
+        rect = self.row_rects().get(name)
+        return name if rect is not None and rect.collidepoint(pos) else None
+
+    def hovered_action(self):
+        """The action under the mouse in the panel (to show on the pitch), or None."""
+        if self.selected is None:
+            return None
+        if self.picking is not None:
+            return self.row_at(self.mouse)
+        for i, name in enumerate(self.base()):
+            if self.base_rect(i).collidepoint(self.mouse):
+                return name
+        index = self.slot_at(self.mouse)
+        if index is not None and index < len(self.slots()):
+            return self.slots()[index]
+        return None
+
+    # Input
+
+    def board(self):
+        """The pitch at kick-off, with just the shown teams (and the ball if both are)."""
+        board = Board(config.BOARD_COLS, config.BOARD_ROWS)
+        if not self.both_teams():
+            for tile in board:
+                if tile.player is not None and tile.player.team not in self.teams:
+                    tile.player = None
+        return board
+
+    def pitch_rect(self):
+        return self.PITCH_WITH_PANEL if self.selected is not None else self.PITCH_ALONE
+
+    def drag_moved(self):
+        """True once the mouse has moved far enough from where the drag began."""
+        return self.dragging is not None and \
+            math.dist(self.press_at, self.mouse) > self.DRAG_DISTANCE
 
     def handle(self, event):
-        if super().handle(event):
-            return True
+        with pitch_area(self.pitch_rect()):
+            return self.handle_event(event)
+
+    def handle_event(self, event):
         if event.type == pygame.MOUSEMOTION:
             self.mouse = event.pos
-            return self.drag is not None
+        if super().handle(event):
+            return True
+        if self.selected is not None and self.handle_panel(event):
+            return True
+        board = self.board()
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.mouse = event.pos
+            if self.selected is not None and self.panel.collidepoint(event.pos):
+                return True
+            tile = tile_at_pixel(event.pos, board)
+            if tile is None:
+                return False
+            if self.placing_ball:
+                config.INITIAL_BALL = tile.coord
+                self.placing_ball = False
+                settings.changed()
+                return True
+            self.press_at = event.pos
+            found = self.own_player_at(tile.coord)
+            if found is not None:
+                self.select(found)
+                self.dragging, self.drag_from = "player", tile.coord
+            elif tile.coord == config.INITIAL_BALL and self.both_teams():
+                self.dragging, self.drag_from = "ball", tile.coord
+            else:
+                self.close()
+            return True
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.dragging:
+            tile = tile_at_pixel(event.pos, board)
+            if self.selected is not None and self.panel.collidepoint(event.pos):
+                tile = None                 # dropped on the panel: stays where it was
+            if math.dist(self.press_at, event.pos) <= self.DRAG_DISTANCE:
+                tile = None                 # a click, not a drag (the pitch may have shifted)
+            if tile is not None and tile.coord != self.drag_from:
+                hidden_there = settings.player_at(tile.coord) is not None and \
+                    self.own_player_at(tile.coord) is None
+                if self.dragging == "ball":
+                    config.INITIAL_BALL = tile.coord
+                    settings.changed()
+                elif hidden_there:          # a player of a team not shown here starts there
+                    self.note = "That tile is taken: an opponent starts there"
+                elif not self.allowed_tile(self.team, tile.coord):
+                    self.note = "Players have to start in your own half, short of the halfway line"
+                else:
+                    other = settings.player_at(tile.coord)
+                    if other is not None:   # swap places
+                        other[1]["position"] = self.drag_from
+                    self.entry["position"] = tile.coord
+                    settings.changed()
+            self.dragging = None
+            return True
+        return False
+
+    def handle_panel(self, event):
+        if self.picking is not None:
+            return self.handle_picker(event)
+        if self.presets_open:
+            return self.handle_presets(event)
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
             index = self.slot_at(event.pos)
             if index is not None and index < len(self.slots()):
@@ -649,97 +964,324 @@ class PlayerActionsScreen(Screen):
                 settings.set_slots(self.entry, names)
                 return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            self.mouse = event.pos
             index = self.slot_at(event.pos)
-            if index is not None and index < len(self.slots()):
-                self.drag = {"name": self.slots()[index], "from_slot": index, "start": event.pos}
-                return True
-            for name, rect in self.chip_rects().items():
-                if rect.collidepoint(event.pos) and name not in self.slots():
-                    self.drag = {"name": name, "from_slot": None, "start": event.pos}
-                    return True
-        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.drag is not None:
-            drag, self.drag = self.drag, None
-            moved = math.dist(drag["start"], event.pos) > 6
-            if drag["from_slot"] is None and not moved:
-                # A click on an action: into the next free slot
-                if len(self.slots()) < config.ACTION_SLOTS:
-                    settings.set_slots(self.entry, self.slots() + [drag["name"]])
+            if index is not None:
+                if index < len(self.slots()):
+                    self.slot_drag = {"index": index, "start": event.pos}
                 else:
-                    self.note = "The slots are full: drag it onto one to swap"
-            elif moved:
-                self.drop(drag["name"], drag["from_slot"], event.pos)
+                    self.open_picker(index)
+                return True
+        if event.type == pygame.MOUSEBUTTONUP and event.button == 1 and self.slot_drag is not None:
+            drag, self.slot_drag = self.slot_drag, None
+            if math.dist(drag["start"], event.pos) <= 6:
+                self.open_picker(drag["index"])         # a click: choose for this slot
+                return True
+            names = list(self.slots())
+            name = names.pop(drag["index"])
+            target = self.slot_at(event.pos)
+            if target is None:
+                self.note = f"Took {name} out"          # dragged off the slots
+            else:
+                names.insert(min(target, len(names)), name)
+            settings.set_slots(self.entry, names)
             return True
+        return False
+
+    def handle_picker(self, event):
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for tag, rect in self.filter_rects():
+                if rect.collidepoint(event.pos):
+                    self.toggle_filter(tag)
+                    return True
+        if event.type == pygame.MOUSEWHEEL:
+            return self.list.rect.collidepoint(ui.mouse_pos()) and self.list.handle(event)
+        if self.list.handle(event):
+            return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            name = self.row_at(event.pos)
+            if name is not None:
+                self.choose(name)
+                return True
         return False
 
     # Drawing
 
     def draw(self, screen):
-        super().draw(screen)
-        who = "Goalkeeper" if self.keeper() else "Outfield player"
-        filled = len(self.slots())
-        ui.text(screen, f"{config.TEAM_NAMES[self.team]} {who.lower()} starting at "
-                        f"{tuple(self.entry['position'])}  -  {filled} of {config.ACTION_SLOTS} slots filled",
-                (self.SLOT_X, 62), size=15, colour=ui.FAINT_TEXT_COLOUR)
+        with pitch_area(self.pitch_rect()):
+            self.draw_screen(screen)
 
-        # Base actions
-        ui.text(screen, "Base actions" + (" (keeper)" if self.keeper() else ""),
-                (self.SLOT_X, self.BASE_TOP - 24), bold=True, size=16)
+    def draw_screen(self, screen):
+        screen.fill(config.BACKGROUND_COLOUR)
+        renderer = self.app.renderer
+        board = self.board()
+        moved = self.drag_moved()
+        hidden = self.drag_from if self.dragging == "player" and moved else None
+        for tile in board:
+            border = None
+            if self.selected is not None and tile.coord == self.entry["position"]:
+                border = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
+            if tile.coord == hidden:
+                player, tile.player = tile.player, None
+                renderer.draw_tile(tile, border, board)
+                tile.player = player
+            else:
+                renderer.draw_tile(tile, border, board)
+        if self.own_half_only():
+            self.draw_halfway(screen, board)
+        if not (self.dragging == "ball" and moved) and self.both_teams():
+            renderer.draw_ball(config.INITIAL_BALL)
+        hovered = self.hovered_action() if self.dragging is None else None
+        off_pitch = False
+        if hovered is not None:
+            shape = action_shape(hovered, tuple(self.entry["position"]), self.facing(), self.team, board)
+            renderer.draw_action_shape(shape, self.team)
+            action = config.ACTIONS.get(hovered, {})
+            off_pitch = (("self" in action or isinstance(action.get("ball"), (list, tuple)))
+                         and not shape["players"] and not shape["balls"])
+        # What's being dragged follows the mouse
+        if self.dragging == "player" and moved:
+            colour = config.KEEPER_COLOURS[self.team] if self.keeper() else config.TEAM_COLOURS[self.team]
+            pygame.draw.polygon(screen, colour, hex_corners(self.mouse, hex_size()))
+            renderer.draw_facing(self.mouse, self.facing())
+        elif self.dragging == "ball" and moved:
+            pygame.draw.circle(screen, config.BALL_COLOUR, self.mouse, 8)
+            pygame.draw.circle(screen, config.BLACK, self.mouse, 8, 1)
+
+        counts = "    ".join(f"{config.TEAM_NAMES[t]}: {len(e)}" for t, e in config.INITIAL_SETUP.items()
+                               if t in self.teams)
+        ui.text(screen, "Formation" if self.both_teams() else "Team", (10, 4), bold=True)
+        ui.text(screen, counts, (WIDTH - 10, 4), anchor="topright", size=15)
+        if self.placing_ball:
+            hint = "Click a tile to put the ball there"
+        elif hovered is not None:
+            hint = f"{hovered}: " + ("every destination is off the pitch from here" if off_pitch
+                                     else describe_shape(hovered))
+        elif self.note:
+            hint = self.note
+        elif self.selected is not None and self.presets_open:
+            hint = "Click a preset to give it to this player"
+        elif self.selected is not None:
+            hint = "Hover over an action to see where it goes; click a slot to choose its action"
+        elif self.both_teams():
+            hint = "Drag players or the ball; click a player to see and edit their actions"
+        elif self.past_halfway():
+            count = len(self.past_halfway())
+            hint = (f"{count} player{'s start' if count > 1 else ' starts'} on or past the halfway "
+                    "line: drag them back into your half")
+        else:
+            hint = "Drag your players to where they start in your half; click one to edit their actions"
+        ui.text(screen, fit(hint, WIDTH - 260, 14), (WIDTH // 2 - 20, 6), size=14,
+                colour=ui.FAINT_TEXT_COLOUR, anchor="midtop")
+        if self.selected is not None:
+            self.draw_panel(screen)
+        for widget in self.widgets:
+            widget.draw(screen)
+
+    def draw_halfway(self, screen, board):
+        """Shade the tiles players can't start on (on or past the halfway line)."""
+        team = self.teams[0]
+        shade = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+        for tile in board:
+            if not settings.in_own_half(team, tile.coord):
+                pygame.draw.polygon(shade, config.OUT_OF_HALF_SHADE,
+                                    hex_corners(tile_centre(*tile.coord), hex_size()))
+        screen.blit(shade, (0, 0))
+
+    def draw_panel(self, screen):
+        x = self.panel.left
+        back = self.panel.inflate(12, 8)
+        pygame.draw.rect(screen, config.BACKGROUND_COLOUR, back, border_radius=8)
+        pygame.draw.rect(screen, config.MID_GREY, back, 1, border_radius=8)
+        who = "keeper" if self.keeper() else "player"
+        ui.text(screen, f"{config.TEAM_NAMES[self.team]} {who}", (x, self.panel.top + 2), size=16, bold=True)
+        if self.picking is None and not self.presets_open:      # beside the number box
+            ui.text(screen, "No.", (self.panel.right - 98, self.panel.top + 12), size=14, anchor="midright")
+        if self.picking is not None:
+            self.draw_picker(screen)
+            return
+        if self.presets_open:
+            self.draw_presets(screen)
+            return
+        ui.text(screen, "Base actions", (x, 92), size=14, bold=True)
         for i, name in enumerate(self.base()):
-            rect = pygame.Rect(self.SLOT_X, self.BASE_TOP + i * 30, self.SLOT_W, 26)
-            ui.draw_box(screen, rect, name, config.BUTTON_DISABLED_COLOUR, config.TEXT_COLOUR, size=15)
-
-        # Slots
-        ui.text(screen, "Slots", (self.SLOT_X, self.SLOT_TOP - 24), bold=True, size=16)
-        dragging_from = self.drag["from_slot"] if self.drag else None
-        target = self.slot_at(self.mouse) if self.drag else None
+            draw_action_row(screen, self.base_rect(i), name, config.BUTTON_DISABLED_COLOUR,
+                            config.TEXT_COLOUR)
+        slots = self.slots()
+        ui.text(screen, f"Slots ({len(slots)} of {config.ACTION_SLOTS})", (x, 212), size=14, bold=True)
+        ui.text(screen, "click to choose, drag to reorder", (self.panel.right, 214), size=12,
+                colour=ui.FAINT_TEXT_COLOUR, anchor="topright")
+        dragging = self.slot_drag["index"] if self.slot_drag and \
+            math.dist(self.slot_drag["start"], self.mouse) > 6 else None
         for i in range(config.ACTION_SLOTS):
             rect = self.slot_rect(i)
-            name = self.slots()[i] if i < filled else None
-            if name is not None and i != dragging_from:
-                ui.draw_box(screen, rect, name, config.BUTTON_COLOUR,
-                            config.BUTTON_TEXT_COLOUR, size=15)
+            if i < len(slots) and i != dragging:
+                draw_action_row(screen, rect, slots[i], config.BUTTON_COLOUR, config.BUTTON_TEXT_COLOUR)
             else:
                 pygame.draw.rect(screen, config.STRIPE_COLOUR, rect, border_radius=6)
                 pygame.draw.rect(screen, config.MID_GREY, rect, 1, border_radius=6)
-                ui.text(screen, "empty", (rect.left + 10, rect.centery), size=14,
-                        colour=ui.FAINT_TEXT_COLOUR, anchor="midleft")
-            if target == i:
+                if i == len(slots) or (dragging is not None and i == dragging):
+                    ui.text(screen, "+ choose an action" if i == len(slots) else "",
+                            (rect.left + 10, rect.centery), size=13, colour=ui.FAINT_TEXT_COLOUR,
+                            anchor="midleft")
+            if dragging is not None and self.slot_at(self.mouse) == i:
                 pygame.draw.rect(screen, config.SELECTED_COLOUR, rect, 3, border_radius=6)
-
-        # Every action that can go in a slot
-        ui.text(screen, "All actions: drag one onto a slot (or click it)",
-                (self.LIST_X, self.BASE_TOP - 24), bold=True, size=16)
-        for name, rect in self.chip_rects().items():
-            taken = name in self.slots()
-            colours = ui.colours(enabled=not taken)
-            ui.draw_box(screen, rect, name, *colours, size=15)
-
-        if self.note:
-            ui.text(screen, self.note, (self.LIST_X, 516), size=15, colour=ui.FAINT_TEXT_COLOUR)
-        else:
-            ui.text(screen, "Drag a slot to reorder it, or off the slots (or right-click it) "
-                            "to empty it", (self.LIST_X, 516), size=13, colour=ui.FAINT_TEXT_COLOUR)
-
-        # What's being dragged follows the mouse
-        if self.drag is not None:
-            rect = pygame.Rect(0, 0, 190, self.CHIP_H)
+        if dragging is not None:
+            rect = pygame.Rect(0, 0, self.panel.width - 40, 24)
             rect.center = self.mouse
-            ui.draw_box(screen, rect, self.drag["name"], *ui.colours(active=True), size=15)
+            draw_action_row(screen, rect, slots[dragging], *ui.colours(active=True))
+
+    def draw_presets(self, screen):
+        x = self.panel.left
+        ui.text(screen, "Presets", (x + 78, 98), size=15, bold=True, anchor="midleft")
+        presets = config.ACTION_PRESETS
+        if not presets:
+            ui.wrapped(screen, "No presets yet. Fill a player's slots, then use Save as preset.",
+                       pygame.Rect(x, self.PRESET_TOP + 4, self.panel.width, 60), size=14,
+                       colour=ui.FAINT_TEXT_COLOUR)
+        clip = screen.get_clip()
+        screen.set_clip(self.preset_list.rect)
+        width = self.preset_list.bar.left - 4 - x
+        for index, (name, names) in enumerate(presets.items()):
+            top = self.preset_list.row_top(index)
+            if top + self.PRESET_ROW < self.PRESET_TOP or top > self.PRESET_BOTTOM:
+                continue
+            row = pygame.Rect(x, top, width, self.PRESET_ROW - 4)
+            hovered = row.collidepoint(self.mouse) and self.preset_row_at(self.mouse)[1] is None
+            pygame.draw.rect(screen, config.STRIPE_COLOUR, row, border_radius=6)
+            if hovered:
+                pygame.draw.rect(screen, config.SELECTED_COLOUR, row, 2, border_radius=6)
+            buttons = self.preset_button_rects(top)
+            room = min(r.left for r in buttons.values()) - x - 14
+            ui.text(screen, fit(name, room, 15, True), (x + 8, top + 6), size=15, bold=True)
+            listed = ", ".join(names) if names else "(no actions)"
+            ui.text(screen, fit(listed, width - 16, 12), (x + 8, top + 28), size=12,
+                    colour=ui.FAINT_TEXT_COLOUR)
+            for key, label, _ in self.PRESET_BUTTONS:
+                armed = self.preset_armed(name, key)
+                ui.draw_box(screen, buttons[key], "Sure?" if armed else label,
+                            *ui.colours(active=armed), size=11)
+        screen.set_clip(clip)
+        self.preset_list.draw_bar(screen)
+        ui.wrapped(screen, "Click a preset to give it to this player (it replaces their slots).",
+                   pygame.Rect(x, 482, self.panel.width, 40), size=12, colour=ui.FAINT_TEXT_COLOUR)
+
+    def draw_picker(self, screen):
+        x = self.panel.left
+        filled = self.picking < len(self.slots())
+        what = f"replacing {self.slots()[self.picking]}" if filled else "empty"
+        ui.text(screen, f"Slot {self.picking + 1} ({what})", (x + 78, 98), size=13,
+                colour=ui.FAINT_TEXT_COLOUR, anchor="midleft")
+        for tag, rect in self.filter_rects():
+            on = tag in self.filter
+            ui.draw_tag_pill(screen, rect, tag, self.FILTER_SIZE, faded=bool(self.filter) and not on,
+                             outline=on)
+        clip = screen.get_clip()
+        screen.set_clip(self.list.rect)
+        slots = self.slots()
+        for name, rect in self.row_rects().items():
+            elsewhere = name in slots and slots.index(name) != self.picking
+            if name in slots and slots.index(name) == self.picking:
+                colours = ui.colours(active=True)
+            else:
+                colours = ui.colours(enabled=not elsewhere)
+            draw_action_row(screen, rect, name, *colours, faded=elsewhere)
+            if rect.collidepoint(self.mouse):
+                pygame.draw.rect(screen, config.SELECTED_COLOUR, rect, 2, border_radius=6)
+        screen.set_clip(clip)
+        self.list.draw_bar(screen)
+        if not self.shown():
+            ui.text(screen, "No actions have " + ("that tag" if len(self.filter) == 1 else
+                                                  "all of those tags"),
+                    (x + 6, self.LIST_TOP + 8), size=14, colour=ui.FAINT_TEXT_COLOUR)
+        ui.text(screen, "Greyed out: in another slot (picking it moves it here)",
+                (x, 482), size=12, colour=ui.FAINT_TEXT_COLOUR)
+
+
+def action_shape(name, coord, facing, team, board):
+    """Where an action can take a player standing on coord, facing `facing`,
+    ignoring everyone else: {"from", "players": tiles they can end on,
+    "balls": tiles the ball can go to, "end_facing": the way they face after
+    (if the action turns them, else None), "turn"}. Tiles off the
+    pitch are left out."""
+    action = config.ACTIONS.get(name, {})
+
+    def tiles(key):
+        found = []
+        for offset in settings.offsets_of(action, key):
+            dq, dr = offset_for_facing(tuple(offset), facing)
+            target = (coord[0] + dq, coord[1] + dr)
+            if target in board and target not in found:
+                found.append(target)
+        return found
+
+    players = tiles("self")
+    balls = list(players) if action.get("ball") == "with_player" else tiles("ball")
+    if action.get("shove"):
+        players = [n for n in neighbours(coord) if n in board]
+    if action.get("shoot"):
+        balls.append(board.goal_attacked_by(team))
+    turn = bool(action.get("turn"))
+    return {"from": coord, "players": players, "balls": balls,
+            "end_facing": flipped(facing) if turn else None, "turn": turn}
+
+
+def describe_shape(name):
+    """One line on what the highlighted shape of an action means."""
+    action = config.ACTIONS.get(name, {})
+    parts = []
+    if action.get("shove"):
+        parts.append("shoves a neighbouring opponent back and takes their tile (outlined)")
+    elif "self" in action:
+        parts.append("outlined = where the player can end up")
+    if action.get("shoot"):
+        parts.append("shoots at the circled goal")
+    elif action.get("ball") == "with_player":
+        parts.append("the ball goes with them")
+    elif "ball" in action:
+        parts.append(("circled = where the ball can be lofted to" if action.get("lofted")
+                      else "circled = where the ball can be passed to"))
+    if action.get("turn"):
+        parts.append("turns them round")
+    requires = action.get("requires", [])
+    if "possession" in requires:
+        parts.append("needs the ball")
+    elif "no_possession" in requires:
+        parts.append("only without the ball")
+    if "goalkeeper" in requires:
+        parts.append("keepers only")
+    return "; ".join(parts) or "does nothing visible"
+
+
+def draw_action_row(screen, rect, name, fill, text_colour, faded=False):
+    """An action as a box: its name on the left and its tags on the right."""
+    pygame.draw.rect(screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+    tags = actions_module.action_tags(name)
+    size = 12 if rect.height >= 24 else 10
+    pills = ui.tag_pills_width(tags, size)
+    name_size = 15 if rect.height >= 22 else 13
+    label = fit(name, rect.width - pills - 30, name_size)
+    ui.text(screen, label, (rect.left + 10, rect.centery), size=name_size, colour=text_colour,
+            anchor="midleft")
+    if tags:
+        ui.draw_tag_pills(screen, tags, (rect.right - 6, rect.centery), size, anchor="midright",
+                          faded=faded)
 
 
 # --- Actions ---
 
 class ActionsScreen(Screen):
-    """List of actions on the left, the selected one's settings in the middle,
-    and a grid on the right to click where the player and ball go."""
+    """List of actions on the left (click tags above it to show only actions
+    with all of them), the selected one's settings in the middle, and a grid
+    on the right to click where the player and ball go. The grid is the
+    pitch itself (same size and shape), with the player in the middle;
+    right-click a tile to see the action from there instead."""
 
-    LIST_RECT = pygame.Rect(10, 92, 170, HEIGHT - 102)
+    LIST_RECT = pygame.Rect(10, 164, 170, HEIGHT - 174)
+    FILTER_TOP, FILTER_W, FILTER_H = 92, 54, 20
     ITEM_HEIGHT, ITEM_GAP = 28, 4
-    GRID_CENTRE = (636, 300)
-    GRID_RADIUS = 6
-    GRID_SIZE = 12
+    PITCH_AREA = pygame.Rect(480, 176, 310, 270)    # the pitch is fitted in here
     GRID_GAP = 2
+    MAX_GRID_SIZE = 24
 
     REQUIRE_LABELS = {"possession": "Has the ball", "no_possession": "Without ball",
                       "goalkeeper": "Goalkeeper", "in_own_box": "In own box"}
@@ -753,6 +1295,9 @@ class ActionsScreen(Screen):
         self.layer = "self"     # which offsets a grid click edits: "self" or "ball"
         self.scroll = 0
         self.message = ""
+        self.filter = []            # tags a listed action must all have
+        self.origin = None          # the tile the player stands on (None: the middle)
+        self._pitch = None          # (key, tiles board, hex size, pixel origin)
         self.build()
 
     # Helpers
@@ -774,6 +1319,8 @@ class ActionsScreen(Screen):
         has = self.has_action
         widgets = [
             ui.Button((10, 50, 170, 34), "+ New action", self.new_action),
+            ui.Button(self.filter_rect(len(actions_module.TAGS)), "Clear", self.clear_filter, size=12,
+                      enabled=lambda: bool(self.filter)),
             ui.TextBox((x, 50, w, 32), lambda: self.selected or "", self.rename),
         ]
         for i, (key, label) in enumerate(self.REQUIRE_LABELS.items()):
@@ -791,12 +1338,14 @@ class ActionsScreen(Screen):
             rect = (x + i * 91, 368, 87, 30)
             widgets.append(ui.Toggle(rect, label, self.given_getter(list_name),
                                      self.given_setter(list_name), enabled=has))
-        widgets.append(ui.Stepper((x, 412, w, 30), "Shield", self.get_shield, self.set_shield,
-                                  0.05, 0.0, 1.0,
-                                  lambda v: "Off" if v == 0 else f"-{percent(v)} tackles",
-                                  enabled=has))
-        widgets.append(Confirm((x, 452, w, 30), "Delete action", "Click again to delete",
+        widgets.append(Confirm((x, 412, w, 30), "Delete action", "Click again to delete",
                                self.delete, enabled=has))
+        for i, tag in enumerate(actions_module.TAGS):
+            rect = (480 + (i % 4) * 79, 112 + (i // 4) * 30, 73, 26)
+            widgets.append(ui.Toggle(rect, tag, self.tag_getter(tag), self.tag_setter(tag),
+                                     enabled=has, size=14))
+        widgets.append(ui.Button((720, 86, 70, 22), "Auto", self.auto_tags, size=13,
+                                 enabled=lambda: has() and "tags" in self.action))
         widgets.append(ui.Choice((480, 50, 310, 30), "Click sets",
                                  [("self", "Player"), ("ball", "Ball")],
                                  lambda: self.layer, lambda v: setattr(self, "layer", v),
@@ -838,14 +1387,24 @@ class ActionsScreen(Screen):
             settings.changed()
         return set_value
 
-    def get_shield(self):
-        return self.action.get("shield", 0.0) if self.has_action() else 0.0
+    def tag_getter(self, tag):
+        return lambda: self.has_action() and tag in actions_module.action_tags(self.action)
 
-    def set_shield(self, amount):
-        if amount > 0:
-            self.action["shield"] = amount
-        else:
-            self.action.pop("shield", None)
+    def tag_setter(self, tag):
+        def set_value(on):
+            tags = [t for t in actions_module.action_tags(self.action) if t != tag]
+            if on:
+                tags.append(tag)
+            tags = [t for t in actions_module.TAGS if t in tags]
+            if tags == actions_module.auto_tags(self.action):
+                self.action.pop("tags", None)       # back to what it works out itself
+            else:
+                self.action["tags"] = tags
+            settings.changed()
+        return set_value
+
+    def auto_tags(self):
+        self.action.pop("tags", None)
         settings.changed()
 
     def given_getter(self, list_name):
@@ -876,8 +1435,8 @@ class ActionsScreen(Screen):
 
     def new_action(self):
         self.selected = settings.new_action()
-        self.scroll = max(0, len(config.ACTIONS) * (self.ITEM_HEIGHT + self.ITEM_GAP)
-                          - self.LIST_RECT.height)
+        self.filter = []            # so the new one (no tags yet) is listed
+        self.scroll = self.max_scroll()
         self.message = "New action: set where it moves the player or ball, or what else it does."
 
     def rename(self, new_name):
@@ -896,23 +1455,82 @@ class ActionsScreen(Screen):
         self.selected = names[min(index, len(names) - 1)] if names else None
         self.message = ""
 
-    # Grid geometry
+    # Grid geometry: the pitch, scaled to fit PITCH_AREA
 
-    def grid_tiles(self):
-        n = self.GRID_RADIUS
-        return [(q, r) for q in range(-n, n + 1) for r in range(-n, n + 1) if abs(q + r) <= n]
+    def pitch(self):
+        """(empty board, hex size, pixel origin) for the current pitch size."""
+        key = (config.BOARD_COLS, config.BOARD_ROWS, shift_top())
+        if self._pitch is None or self._pitch[0] != key:
+            board = Board(config.BOARD_COLS, config.BOARD_ROWS)
+            for tile in board:
+                tile.player = None
+            board.ball = None
+            # Lay out at size 1 (no gap) to measure, then scale to fill the area
+            points = [hex_to_pixel(q, r, 1) for q, r in board.tiles]
+            xs, ys = [p[0] for p in points], [p[1] for p in points]
+            spacing = min(self.PITCH_AREA.width / (max(xs) - min(xs) + SQRT3),
+                          self.PITCH_AREA.height / (max(ys) - min(ys) + 2))
+            size = min(self.MAX_GRID_SIZE, spacing - self.GRID_GAP / SQRT3)
+            spacing = size + self.GRID_GAP / SQRT3
+            middle = ((max(xs) + min(xs)) / 2 * spacing, (max(ys) + min(ys)) / 2 * spacing)
+            origin = (self.PITCH_AREA.centerx - middle[0], self.PITCH_AREA.centery - middle[1])
+            self._pitch = (key, board, size, origin)
+        return self._pitch[1:]
+
+    def player_tile(self):
+        board, _, _ = self.pitch()
+        if self.origin in board.tiles:
+            return self.origin
+        rows = sorted({r for _, r in board.tiles})
+        middle_row = sorted(c for c in board.tiles if c[1] == rows[len(rows) // 2])
+        return middle_row[len(middle_row) // 2]
 
     def grid_centre(self, offset):
-        return hex_to_pixel(*offset, self.GRID_SIZE, self.GRID_GAP, self.GRID_CENTRE)
+        """Pixel centre of the tile `offset` away from the player."""
+        board, size, origin = self.pitch()
+        q, r = self.player_tile()
+        return hex_to_pixel(q + offset[0], r + offset[1], size, self.GRID_GAP, origin)
+
+    def tile_at(self, pos):
+        board, size, origin = self.pitch()
+        for coord in board.tiles:
+            if point_in_hex(pos, hex_to_pixel(*coord, size, self.GRID_GAP, origin), size):
+                return coord
+        return None
 
     def grid_offset_at(self, pos):
-        offset = pixel_to_hex(*pos, self.GRID_SIZE, self.GRID_GAP, self.GRID_CENTRE)
-        q, r = offset
-        if max(abs(q), abs(r), abs(q + r)) > self.GRID_RADIUS:
+        coord = self.tile_at(pos)
+        if coord is None:
             return None
-        if not point_in_hex(pos, self.grid_centre(offset), self.GRID_SIZE):
-            return None
-        return offset
+        q, r = self.player_tile()
+        return (coord[0] - q, coord[1] - r)
+
+    # Tag filter
+
+    def shown(self):
+        """The actions listed: those with every tag in the filter."""
+        return [name for name in config.ACTIONS
+                if all(tag in actions_module.action_tags(name) for tag in self.filter)]
+
+    def filter_rect(self, i):
+        """Tag pills in rows of three above the list (the ninth place is Clear)."""
+        return pygame.Rect(10 + (i % 3) * (self.FILTER_W + 4), self.FILTER_TOP + (i // 3) * (self.FILTER_H + 3),
+                           self.FILTER_W, self.FILTER_H)
+
+    def toggle_filter(self, tag):
+        if tag in self.filter:
+            self.filter.remove(tag)
+        else:
+            self.filter.append(tag)
+        self.scroll = 0
+
+    def clear_filter(self):
+        self.filter = []
+        self.scroll = 0
+
+    def max_scroll(self):
+        total = len(self.shown()) * (self.ITEM_HEIGHT + self.ITEM_GAP)
+        return max(0, total - self.LIST_RECT.height)
 
     # Input
 
@@ -920,7 +1538,7 @@ class ActionsScreen(Screen):
         """[(name, rect)] for the visible action list entries."""
         rects = []
         y = self.LIST_RECT.top - self.scroll
-        for name in config.ACTIONS:
+        for name in self.shown():
             rect = pygame.Rect(self.LIST_RECT.left, y, self.LIST_RECT.width, self.ITEM_HEIGHT)
             if rect.bottom > self.LIST_RECT.top and rect.top < self.LIST_RECT.bottom:
                 rects.append((name, rect))
@@ -934,10 +1552,18 @@ class ActionsScreen(Screen):
         if super().handle(event):
             return True
         if event.type == pygame.MOUSEWHEEL and self.LIST_RECT.collidepoint(ui.mouse_pos()):
-            total = len(config.ACTIONS) * (self.ITEM_HEIGHT + self.ITEM_GAP)
-            self.scroll = max(0, min(self.scroll - event.y * 30, total - self.LIST_RECT.height))
+            self.scroll = max(0, min(self.scroll - event.y * 30, self.max_scroll()))
             return True
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 3:
+            coord = self.tile_at(event.pos)
+            if coord is not None:
+                self.origin = coord         # see the action from this tile
+                return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for i, tag in enumerate(actions_module.TAGS):
+                if self.filter_rect(i).collidepoint(event.pos):
+                    self.toggle_filter(tag)
+                    return True
             for name, rect in self.item_rects():
                 if rect.collidepoint(event.pos) and self.LIST_RECT.collidepoint(event.pos):
                     self.selected = name
@@ -963,18 +1589,32 @@ class ActionsScreen(Screen):
         screen.fill(config.BACKGROUND_COLOUR)
         ui.text(screen, "Actions", (10, 12), 30, bold=True)
 
-        # The list
+        # The tag filter and the list
+        for i, tag in enumerate(actions_module.TAGS):
+            on = tag in self.filter
+            ui.draw_tag_pill(screen, self.filter_rect(i), tag, 12, faded=bool(self.filter) and not on,
+                             outline=on)
+        self.scroll = min(self.scroll, self.max_scroll())   # the list may have got shorter
         clip = screen.get_clip()
         screen.set_clip(self.LIST_RECT)
         for name, rect in self.item_rects():
             ui.draw_box(screen, rect, name, *ui.colours(True, name == self.selected))
         screen.set_clip(clip)
+        if not self.shown():
+            ui.wrapped(screen, "No actions have " + ("that tag" if len(self.filter) == 1
+                                                     else "all of those tags"),
+                       self.LIST_RECT.inflate(-8, 0).move(0, 6), size=14, colour=ui.FAINT_TEXT_COLOUR)
 
         x = 195
         ui.text(screen, "Needs", (x, 96), bold=True)
         ui.text(screen, "Also does", (x, 190), bold=True)
         ui.text(screen, "Ball goes", (x, 284), bold=True)
         ui.text(screen, "Base action for", (x, 348), bold=True)
+        ui.text(screen, "Tags", (480, 88), bold=True)
+        if self.has_action():
+            by_hand = "tags" in self.action
+            ui.text(screen, "set by hand" if by_hand else "worked out from what it does",
+                    (530, 97), size=13, colour=ui.FAINT_TEXT_COLOUR, anchor="midleft")
         for widget in self.widgets:
             widget.draw(screen)
         self.draw_grid(screen)
@@ -985,24 +1625,37 @@ class ActionsScreen(Screen):
         selves = settings.offsets_of(action, "self")
         balls = settings.offsets_of(action, "ball")
         with_player = action.get("ball") == "with_player"
-        team_colour = config.TEAM_COLOURS[config.HOME]
-        for offset in self.grid_tiles():
-            centre = self.grid_centre(offset)
-            fill = team_colour if offset == (0, 0) else config.PITCH_GREEN
-            pygame.draw.polygon(screen, fill, hex_corners(centre, self.GRID_SIZE))
+        board, size, origin = self.pitch()
+        here = self.player_tile()
+        renderer = self.app.renderer
+        for coord in board.tiles:
+            centre = hex_to_pixel(*coord, size, self.GRID_GAP, origin)
+            offset = (coord[0] - here[0], coord[1] - here[1])
+            fill = config.TEAM_COLOURS[config.HOME] if coord == here else \
+                renderer.tile_fill_colour(board.get(coord), board)
+            pygame.draw.polygon(screen, fill, hex_corners(centre, size))
             if offset in selves:
-                pygame.draw.polygon(screen, config.YELLOW, hex_corners(centre, self.GRID_SIZE - 2), 3)
+                pygame.draw.polygon(screen, config.YELLOW, hex_corners(centre, size - 2),
+                                    max(2, round(size / 5)))
             if offset in balls or (with_player and offset in selves):
-                pygame.draw.circle(screen, config.BALL_COLOUR, centre, 4)
-        # The player facing right, in the middle
-        cx, cy = self.grid_centre((0, 0))
-        pygame.draw.polygon(screen, config.WHITE, [(cx + 8, cy), (cx + 3, cy - 4), (cx + 3, cy + 4)])
+                pygame.draw.circle(screen, config.BALL_COLOUR, centre, max(3, round(size / 3.2)))
+        # The player, facing right
+        cx, cy = hex_to_pixel(*here, size, self.GRID_GAP, origin)
+        k = size / 12
+        pygame.draw.polygon(screen, config.WHITE, [(cx + 8 * k, cy), (cx + 3 * k, cy - 4 * k),
+                                                   (cx + 3 * k, cy + 4 * k)])
 
-        y = self.GRID_CENTRE[1] + int((self.GRID_RADIUS + 1) * 1.5 * (self.GRID_SIZE + self.GRID_GAP / SQRT3)) + 4
+        off_pitch = sum(1 for o in set(map(tuple, selves)) | set(map(tuple, balls))
+                        if (here[0] + o[0], here[1] + o[1]) not in board.tiles)
+        y = max(hex_to_pixel(*c, size, self.GRID_GAP, origin)[1] for c in board.tiles) + size + 8
         legend = ("Yellow outline: where the player can end up. White dot: where the ball "
                   "can go. Offsets are for a player facing right; they're mirrored for "
-                  "players facing left. Click a tile to add or remove it.")
-        ui.wrapped(screen, legend, pygame.Rect(480, y, 310, HEIGHT - y - 6), size=15,
+                  "players facing left. Click a tile to add or remove it; right-click to "
+                  "move the player there.")
+        if off_pitch:
+            legend = (f"{off_pitch} destination{'s are' if off_pitch > 1 else ' is'} off the pitch "
+                      "from here: right-click a tile to move the player. ") + legend
+        ui.wrapped(screen, legend, pygame.Rect(480, y, 310, HEIGHT - y - 6), size=14,
                    colour=ui.FAINT_TEXT_COLOUR)
 
     def draw_messages(self, screen, area):
@@ -1020,7 +1673,7 @@ class ActionsScreen(Screen):
 # --- The match ---
 
 class GameScreen(Screen):
-    leave_label = "Main menu"       # the pause menu's button for leaving the match
+    leave_label = "Quick play menu"     # the pause menu's button for leaving the match
     ranked_name = None              # the ranked opponent, for the replay
     # The discreet developer button for adding a timestamp mid-match
     MARK_RECT = pygame.Rect(8, 24, 92, 18)
@@ -1178,7 +1831,7 @@ class GameScreen(Screen):
     def full_time_choice(self, choice):
         if choice == "play again":
             self.restart()
-        elif choice == "main menu":
+        elif choice == "quick play menu":
             self.app.pop()
         elif choice == "quit":
             self.app.quit()
@@ -1862,7 +2515,7 @@ def can_play_ranked():
         return False, "Can't play yet: " + error
     if config.TURNS_PER_TEAM == 0:
         return False, ("Ranked matches need a full time: set Turns per team in "
-                       "Match settings (it's No limit).")
+                       "Settings (it's No limit).")
     return True, ""
 
 
@@ -2092,6 +2745,8 @@ class TeamViewScreen(Screen):
     def player_text(self, tile):
         player = tile.player
         role = "Goalkeeper" if getattr(player, "role", None) == "goalkeeper" else "Outfield player"
+        if player.number is not None:
+            role = f"#{player.number} {role.lower()}"
         facing = "right" if player.facing == RIGHT else "left"
         names = ", ".join(f"{i}. {name}" for i, name in enumerate(player.actions, 1))
         return f"{role}, facing {facing}: {names}"
@@ -2249,7 +2904,7 @@ def fullscreen_button(app, rect):
 
 
 class PauseScreen(Screen):
-    """Over the match: Resume / Restart match / Main menu / Quit. The match
+    """Over the match: Resume / Restart match / leave (back to the menu it's from) / Quit. The match
     (and the computer players) stop while it's open."""
 
     def __init__(self, app, game_screen):

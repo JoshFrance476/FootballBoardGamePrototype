@@ -26,7 +26,7 @@ import time
 import config
 from actions import (AI_WEIGHT_DEFAULTS, LOSE, WIN, WITH_PLAYER, dice_branches,
                      interceptions, keeper_save_chance, meets_requirements, offset_list,
-                     outcomes, path_blocked, scoring_chance, shot_chance, shielded,
+                     outcomes, path_blocked, scoring_chance, shot_chance,
                      carry_tackles, moving_tackle, tackle_chance, tackle_side)
 from game import END_TURN, STEP, Move, other_team
 from hex_math import hex_distance, is_in_front, neighbours, offset_for_facing
@@ -296,7 +296,7 @@ def tackle_attempts(board, carrier_tile, stepped=(), actions=None):
     the best of a tackler crossing back after failing, or an opponent two
     tiles away stepping next to the carrier and then moving across. Needs a
     one-tile move action without the ball (moves_by_action).
-    Chances are TACKLE_CHANCE for the side they start from, less the shield."""
+    Chances are TACKLE_CHANCE for the side they start from."""
     team = carrier_tile.player.team
     facing = carrier_tile.player.facing
     centre = carrier_tile.coord
@@ -304,7 +304,7 @@ def tackle_attempts(board, carrier_tile, stepped=(), actions=None):
     empty = {c for c in ring if board.get(c).player is None}
 
     def side_chance(start):
-        return shielded(config.TACKLE_CHANCE[tackle_side(centre, facing, start)], carrier_tile.player)
+        return config.TACKLE_CHANCE[tackle_side(centre, facing, start)]
 
     free = []
     for start in ring:
@@ -379,16 +379,15 @@ def shot_threat(board, carrier_tile):
     closest = max(1, distance - 1 - carry_range())
     moved = config.SHOT_CHANCE.get(closest, 0.0) * on_target
     if moved > here:
-        moved *= escape_keep(board, carrier_tile.coord, team, player.facing, player.shield)
+        moved *= escape_keep(board, carrier_tile.coord, team, player.facing)
     return max(here, moved)
 
 
-def escape_keep(board, coord, team, facing, shield=0.0):
+def escape_keep(board, coord, team, facing):
     """Chance that a carrier of team on coord, facing `facing`, keeps the ball
     on their safest step: stepping to an empty neighbouring tile goes past
     every opponent next to both tiles, each with a tackle (TACKLE_CHANCE by
-    side; shields don't count). 1 if any step is clear of them, 0 if there's
-    no empty tile to step to. `shield` is unused (kept for callers)."""
+    side). 1 if any step is clear of them, 0 if there's no empty tile to step to."""
     opponents = {}
     for near in neighbours(coord):
         tile = board.get(near)
@@ -413,7 +412,7 @@ def escape_keep(board, coord, team, facing, shield=0.0):
 def escape_loss(board, carrier_tile):
     """Chance the carrier is tackled on their safest step (see escape_keep)."""
     player = carrier_tile.player
-    return 1 - escape_keep(board, carrier_tile.coord, player.team, player.facing, player.shield)
+    return 1 - escape_keep(board, carrier_tile.coord, player.team, player.facing)
 
 
 _kick_cache = {}

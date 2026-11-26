@@ -60,5 +60,131 @@ a sprint move in that direction should pick up the ball. This should create the 
 
 The attacker has the initiative but there is always a probability that things go wrong. The defenders job is to increase that probability. 
 
-Todo:
-Show action probabilities for the specific tile being hovered over when 'aiming'.
+Ideas for mechanics:
+
+Offsides.
+
+Pass (ground ball to a tile)
+
+Short pass / Side-foot – one or two tiles, any direction
+Through ball – long and straight ahead, into space
+Driven pass – long, flat and fast in a straight line
+Square pass – sideways only
+Back pass – backwards only
+Wall pass / One-two – pass and run forward (pass + move)
+Lay-off – a short pass back or sideways to a close teammate
+Diagonal ball – long, angled across the pitch
+Outside-of-the-boot / Trivela – curls sideways at range
+Switch of play – very long and sideways, flank to flank
+Cut-back – short and backwards from wide areas
+Flick-on – one tile onwards in the way the player faces
+Rabona – a backwards or sideways pass with a flourish
+No-look pass – sideways or diagonal, a little longer
+
+Lob (lofted ball)
+
+Chip – short and lofted over a nearby opponent
+Long ball / Hoof – very long and lofted forward
+Clearance – long lofted ball out of defence
+Scoop – a short, high lift
+Dink – a gentle, short lofted ball
+Lofted through ball – long and lofted, straight ahead
+Crossfield ball – long lofted switch
+Whipped cross – lofted ball from wide into the box
+Punt – a long keeper kick
+Goal kick – a long keeper kick from the own box
+Bicycle kick / Overhead flick – lofted backwards
+Rainbow flick – lofted over the player's own head, forwards
+Header – a short lofted flick-on
+
+Dribble (moves with the ball)
+
+Close control / Carry – one or two tiles
+Knock-on / Push and run – long and straight ahead
+Drop of the shoulder – a diagonal side-step
+Step-over – sideways
+Cruyff turn – a backwards hook (turn)
+Drag-back – one tile backwards
+Elastico / Flip-flap – a sharp sideways cut
+Nutmeg – straight past an opponent
+Roulette / Marseille turn – a spin, so it ends facing the same way
+La Croqueta – a quick sideways shuffle
+Chop – a sharp angle change
+Body feint – a short diagonal
+Burst / Surge – long and forward
+Slalom – zig-zags forward
+
+Move (without the ball)
+
+Jog – short, any direction
+Overlap – long run down the flank
+Underlap – an inside run
+Diagonal run – angled forward
+Check back / Show – step backwards to receive
+Peel off – a sideways drift
+Track back – long and backwards
+Press – forward towards the ball
+Cover – sideways or backwards
+Drop deep – far backwards
+Make a run / Run in behind – long and straight forward
+Back-pedal – backwards while still facing forward
+Lunge / Dive – one long step
+
+Shoot
+
+Placed shot / Finesse shot – accurate
+Power shot / Drive – long range
+Volley / Half-volley
+Toe-poke – close range, quick
+Chip shot / Lob shot
+Curler
+Header
+Tap-in – very close only
+Snapshot – quick, no setup
+Long shot / Screamer
+Penalty-style strike
+Knuckleball
+Scissor kick / Bicycle kick
+
+Shove (physical, without the ball)
+
+Shoulder charge
+Barge
+Block
+Body check
+Push-off
+Jostle
+Hold-up / Pin
+Bump
+Box out
+
+Turn
+
+Pivot
+About-turn
+Spin
+Swivel
+Half-turn – turns with a small move
+Open up the body
+Turn and run – you already have this; variations could be Turn and burst or Turn and chip
+
+Shield
+
+Hold-up play – shield without moving
+Back into – shield and step backwards
+Screen the ball
+Protect – shield sideways
+Arm bar
+Ride the challenge
+Shepherd – shield and drift sideways
+
+Mixed tags (some combinations that fit the system)
+
+Give-and-go (pass + move)
+Chip and chase (lob + move)
+Drag-back and pass (dribble + pass)
+Spin and shoot (turn + shoot)
+Shrug off (shield + dribble)
+Shoulder and go (shove + move)
+Turn and hit (turn + shoot)
+Shield and turn (shield + turn)

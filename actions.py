@@ -19,11 +19,7 @@ which happen in this order:
                         carrier (a tackle, as for any move), and the shoved
                         player being pushed across the shover's own carrier
                         gives them a tackle. The shoved player keeps their
-                        facing and loses any shield.
-  - shielding           ("shield": amount)  tackles on the player by
-                        opponents moving across them have this much less
-                        chance, e.g. 0.3 takes 80% down to 50%, until the
-                        team's next turn starts or the player moves
+                        facing.
 
 Offsets are written for a player facing right, measured from where the
 player stands before the action. For a player facing left they're mirrored
@@ -56,14 +52,13 @@ a tackle if every route of the move crosses the carrier; if one goes round,
 it isn't. The free step and any action that moves a player can do it. The
 chance is TACKLE_CHANCE for the side of the carrier the tackler starts
 crossing from (front or behind, by the way the carrier faces; the lower if
-routes differ), less the carrier's shield. Either way the tackler ends up
+routes differ). Either way the tackler ends up
 where they were going: with the ball if the tackle wins.
 
 Going past: a carrier whose route goes past an opponent the same way (from
 a tile next to them to another tile next to them) gives that opponent a
 free tackle, with TACKLE_CHANCE for the side of the carrier the opponent is
-on. The carrier takes their safest route. Shields don't count (moving ends
-them anyway). Each opponent passed gets one, in the order the route passes
+on. The carrier takes their safest route. Each opponent passed gets one, in the order the route passes
 them; if one wins, the ball goes to them and the carrier still finishes the
 move, without it. A lofted carry (hurdle) escapes. Moving straight away from
 an opponent is safe.
@@ -117,14 +112,17 @@ def config_defaults():
         "INTERCEPT_CHANCE": 0.0,            # 0 = no interceptions
         "LOFTED_MISS_CHANCE": 0.25,         # lofted balls landing next to the target
         "MISS_COLOUR": (120, 200, 255),     # hovered lofted ball: where a miss could land
+        "OUT_OF_HALF_SHADE": (0, 0, 0, 110),
+        "PLAYER_NUMBER_COLOUR": (255, 255, 255),
+        "PLAYER_NUMBER_SCALE": 0.55,
+        "TAG_COLOURS": dict(DEFAULT_TAG_COLOURS),
+        "TAG_TEXT_COLOUR": (20, 20, 20),
+        "ACTION_PRESETS": {},
         "BASE_ACTIONS": ["reposition", "pass", "shoot", "turn"],
         "KEEPER_BASE_ACTIONS": ["reposition", "pass", "throw", "turn"],
         "ACTION_SLOTS": 8,
         "SHIFTED_ROWS": "second",           # which rows sit half a tile across
         "PREVIEW_TARGET_COLOUR": (215, 215, 215),   # border on tiles a hovered action could reach
-        "SHIELD_COLOUR": (255, 255, 255),   # outline on a shielding player's tile
-        "SHIELD_WIDTH": 2,
-        "SHIELD_INSET": 5,
     }
 
 
@@ -135,6 +133,14 @@ AI_WEIGHT_DEFAULTS = {
 }
 REQUIRED_AI_WEIGHTS = {"goal", "possession", "loose_ball", "progress", "shot_chance",
                        "ball_safety", "shot_threat", "support", "cover", "pressing", "runs"}
+
+
+# Pill colours for each tag (text is TAG_TEXT_COLOUR)
+DEFAULT_TAG_COLOURS = {
+    "move": (140, 200, 255), "dribble": (120, 220, 160), "pass": (255, 220, 120),
+    "lob": (255, 180, 110), "shoot": (255, 135, 135), "shove": (200, 160, 255),
+    "turn": (205, 205, 205),
+}
 
 
 def apply_config_defaults():
@@ -179,7 +185,6 @@ class Outcome:
     keeper_at: Optional[tuple] = None    # where that keeper stands (they catch a save)
     carry_tackles: tuple = ()            # ((opponent coord, chance), ...) the carrier goes past, in order
     intercepts: tuple = ()               # ((opponent coord, chance), ...) along the pass, in order
-    shield: float = 0.0                  # the player's shield afterwards
     route: tuple = ()                    # the player's route, start to end, if they move
     ball_route: tuple = ()               # the ball's route if it's passed along the ground
     shoved: Optional[tuple] = None       # the opponent shoved (a shove action), and...
@@ -313,11 +318,6 @@ def crossing_point(route, around):
     return None
 
 
-def shielded(chance, player):
-    """A tackle chance against player, less their shield (never below 0)."""
-    return max(0.0, chance - player.shield)
-
-
 def tackle_side(carrier_coord, facing, other):
     """"front" if the tile `other` (next to carrier_coord) is on the side a
     carrier there facing `facing` faces, else "behind"."""
@@ -327,10 +327,9 @@ def tackle_side(carrier_coord, facing, other):
 
 def tackle_chance(carrier, tackler):
     """Chance a tackler next to the carrier (both Tiles) wins the ball by
-    moving across them from there: TACKLE_CHANCE for the side they start on,
-    less the carrier's shield."""
+    moving across them from there: TACKLE_CHANCE for the side they start on."""
     side = tackle_side(carrier.coord, carrier.player.facing, tackler.coord)
-    return shielded(config.TACKLE_CHANCE[side], carrier.player)
+    return config.TACKLE_CHANCE[side]
 
 
 def crossing(start, end, around, board=None):
@@ -352,7 +351,7 @@ def tackle_route(board, tile, player_to):
     moving to player_to (without the ball). It's a tackle only if every clear
     route crosses the opponent who has the ball; then the route used is the
     one giving the lowest chance (TACKLE_CHANCE for the side the crossing
-    starts from, less the carrier's shield). Otherwise a route that goes
+    starts from). Otherwise a route that goes
     round. (None, None) if there's no clear route."""
     options = routes(board, tile.coord, player_to, tile.player.team)
     if not options:
@@ -367,7 +366,7 @@ def tackle_route(board, tile, player_to):
         if at is None:
             return route, None                  # it can go round: no tackle
         side = tackle_side(carrier.coord, carrier.player.facing, at)
-        chance = shielded(config.TACKLE_CHANCE[side], carrier.player)
+        chance = config.TACKLE_CHANCE[side]
         if best is None or chance < best[1]:
             best = (route, chance)
     route, chance = best
@@ -385,8 +384,7 @@ def route_tackles(board, player, route):
     """((opponent coord, chance), ...) for the opponents a ball carrier going
     along route passes (steps from one tile next to them to another), in the
     order passed, best chance first when level. TACKLE_CHANCE for the side
-    of the carrier (facing as before the move) the opponent is on; shields
-    don't count. 0% ones left out."""
+    of the carrier (facing as before the move) the opponent is on. 0% ones left out."""
     order = {coord: i for i, coord in enumerate(route)}
     nearby = {n for coord in route for n in neighbours(coord)} - set(route)
     found = []
@@ -406,8 +404,8 @@ def route_tackles(board, player, route):
 def push_tackle(board, shoved_tile, shove_to):
     """(carrier coord, chance) if pushing the player on shoved_tile to
     shove_to carries them across the opposing ball carrier (the shover's
-    teammate): they get a tackle, TACKLE_CHANCE for the side they start on,
-    less the carrier's shield. None if not, or the chance is 0."""
+    teammate): they get a tackle, TACKLE_CHANCE for the side they start on.
+    None if not, or the chance is 0."""
     carrier = board.get(board.ball)
     if (carrier is None or carrier.player is None or carrier is shoved_tile
             or carrier.player.team == shoved_tile.player.team):
@@ -416,7 +414,7 @@ def push_tackle(board, shoved_tile, shove_to):
     if at is None:
         return None
     side = tackle_side(carrier.coord, carrier.player.facing, at)
-    chance = shielded(config.TACKLE_CHANCE[side], carrier.player)
+    chance = config.TACKLE_CHANCE[side]
     return (carrier.coord, chance) if chance > 0 else None
 
 
@@ -438,11 +436,10 @@ def shove_outcomes(board, tile, action, facing_at):
         if board.get(behind) is None or board.get(behind).player is not None:
             continue
         tackle = moving_tackle(board, tile, target)     # stepping across the opposing carrier
-        shield = action.get("shield", 0.0)
         options[target] = Outcome(
             target, facing_at(target), None,
             tackle[0] if tackle else None, tackle[1] if tackle else 1.0,
-            shield=shield, route=(tile.coord, target), shoved=target, shove_to=behind,
+            route=(tile.coord, target), shoved=target, shove_to=behind,
             push_tackle=push_tackle(board, shoved, behind))
     return options
 
@@ -665,23 +662,51 @@ def outcomes(board, tile, action_name, check_requirements=True):
                 if ball_route is None:
                     continue
 
-        # Moving ends a shield; a shielding action sets one after any movement
-        shield = 0.0 if player_to != tile.coord else player.shield
-        if action.get("shield"):
-            shield = max(shield, action["shield"])
-
         outcome = Outcome(player_to, facing, ball_to, tackle_from, t_chance, shot_at, s_chance,
-                          save, keeper_at, carried, intercepts, shield, tuple(route), tuple(ball_route),
+                          save, keeper_at, carried, intercepts, tuple(route), tuple(ball_route),
                           miss_chance=miss_chance, miss_tiles=miss_tiles)
         if not changes_something(tile, outcome):
-            if outcome.shield <= player.shield:
-                continue
-            target = tile.coord         # only shields: click the player themselves
-        else:
-            target = click_target(board, tile, outcome, choice)
+            continue
+        target = click_target(board, tile, outcome, choice)
         if target is not None:
             options[target] = outcome
     return options
+
+
+# What an action does, for showing and filtering actions. Worked out from
+# its keys (auto_tags); an action's own "tags" list replaces that.
+TAGS = ["move", "dribble", "pass", "lob", "shoot", "shove", "turn"]
+
+
+def auto_tags(action):
+    """The tags an action's keys give it, in TAGS order: moves the player =
+    move, carries the ball = dribble, ball to a tile = pass (lob if lofted;
+    a lofted carry adds lob too), and shoot, shove and turn."""
+    tags = set()
+    if "self" in action:
+        tags.add("move")
+    ball = action.get("ball")
+    lofted = action.get("lofted", False)
+    if ball == WITH_PLAYER:
+        tags.add("dribble")
+        if lofted:
+            tags.add("lob")
+    elif ball is not None:
+        tags.add("lob" if lofted else "pass")
+    for key in ("shoot", "shove", "turn"):
+        if action.get(key):
+            tags.add(key)
+    return [tag for tag in TAGS if tag in tags]
+
+
+def action_tags(action):
+    """An action's tags (pass the action dict or its name), in TAGS order:
+    its own "tags" list if it has one, otherwise auto_tags."""
+    if isinstance(action, str):
+        action = config.ACTIONS.get(action, {})
+    if "tags" in action:
+        return [tag for tag in TAGS if tag in action["tags"]]
+    return auto_tags(action)
 
 
 def lofted_miss_tiles(board, target):
@@ -730,7 +755,6 @@ def apply_outcome(board, tile, outcome, roll=random.random):
     # Shoving: the opponent is pushed back first, then the shover steps in
     if outcome.shoved is not None:
         board.move_player(board.get(outcome.shoved), board.get(outcome.shove_to))
-        board.get(outcome.shove_to).player.shield = 0.0     # being moved ends a shield
         messages.append("Shoved")
 
     # Moving across the carrier: the player goes where they were going either way
@@ -776,15 +800,11 @@ def apply_outcome(board, tile, outcome, roll=random.random):
             missed = outcome.miss_tiles[min(int(roll() * count), count - 1)]
             board.ball = missed
     destination = board.get(outcome.player_to)
-    old_shield = tile.player.shield
     if destination is not tile:
         board.move_player(tile, destination)
     if tackle_won:
         board.ball = destination.coord
     destination.player.facing = outcome.facing
-    destination.player.shield = outcome.shield
-    if outcome.shield > old_shield or (outcome.shield and destination is not tile):
-        messages.append(f"Shielding: -{round(outcome.shield * 100)} points on tackles")
     if missed is not None:
         holder = board.get(missed).player
         if holder is None:
@@ -864,8 +884,8 @@ def dice_branches(outcome):
 # --- Config checking ---
 
 ACTION_KEYS = {"requires", "self", "ball", "lofted", "turn", "face_movement", "shoot",
-               "shield", "shove"}
-EFFECT_KEYS = ("self", "ball", "turn", "shoot", "shield", "shove")
+               "shove", "tags"}
+EFFECT_KEYS = ("self", "ball", "turn", "shoot", "shove")
 
 
 def validate_config():
@@ -896,6 +916,10 @@ def validate_config():
                              f"players tackle by moving across the opponent with the ball. "
                              f"Remove the action (or its 'tackle' key), and take it out of "
                              f"any player's action list.")
+        if "shield" in action:
+            raise ValueError(f"{where} has 'shield', but shielding has been taken out of the "
+                             f"game. Remove the action (or its 'shield' key), and take it out of "
+                             f"any player's slots and presets.")
         unknown = set(action) - ACTION_KEYS
         if unknown:
             raise ValueError(f"{where} has unknown keys {sorted(unknown)}; "
@@ -928,15 +952,22 @@ def validate_config():
             mixed = [key for key in ("self", "ball", "shoot", "lofted") if key in action]
             if mixed:
                 raise ValueError(f"{where} shoves, so it can't also have {mixed}: the shove "
-                                 f"decides where the player goes (it can turn, face the way "
-                                 f"it moved, or shield)")
+                                 f"decides where the player goes (it can turn or face the way "
+                                 f"it moved)")
         for key in ("shoot", "lofted", "turn", "face_movement", "shove"):
             if key in action and not isinstance(action[key], bool):
                 raise ValueError(f"{where}[{key!r}] must be True or False")
-        if "shield" in action and (isinstance(action["shield"], bool)
-                                   or not is_chance(action["shield"])):
-            raise ValueError(f"{where}['shield'] must be an amount from 0 to 1, e.g. 0.3 "
-                             f"to take 30 percentage points off tackle chances")
+        if "tags" in action:
+            tags = action["tags"]
+            if not isinstance(tags, (list, tuple)) or not all(isinstance(t, str) for t in tags):
+                raise ValueError(f"{where}['tags'] must be a list of tag names, "
+                                 f"from {TAGS}")
+            unknown_tags = [t for t in tags if t not in TAGS]
+            if unknown_tags:
+                raise ValueError(f"{where}['tags'] has unknown tags {unknown_tags}; "
+                                 f"known: {TAGS}")
+            if len(set(tags)) != len(tags):
+                raise ValueError(f"{where}['tags'] names a tag more than once")
         if action.get("ball") == []:
             print(f"Note: config.ACTIONS[{name!r}] has no 'ball' locations yet, so it can't be used.")
         elif not any(action.get(key) for key in EFFECT_KEYS):
@@ -974,6 +1005,11 @@ def validate_config():
         raise ValueError("config.INTERCEPT_CHANCE must be a chance from 0 to 1")
     if not is_chance(config.LOFTED_MISS_CHANCE):
         raise ValueError("config.LOFTED_MISS_CHANCE must be a chance from 0 to 1")
+    if not isinstance(config.TAG_COLOURS, dict) or not all(
+            isinstance(c, (tuple, list)) and len(c) == 3
+            and all(isinstance(v, int) and 0 <= v <= 255 for v in c)
+            for c in config.TAG_COLOURS.values()):
+        raise ValueError("config.TAG_COLOURS must map tag names to colours like (255, 220, 120)")
 
     if set(config.ACTIONS_PER_TURN) != set(config.INITIAL_SETUP) or not all(
             isinstance(n, int) and not isinstance(n, bool) and n >= 0
@@ -1032,6 +1068,15 @@ def validate_config():
                 raise ValueError(f"Unknown role {role!r}: use 'outfield' or 'goalkeeper'")
         if roles.count("goalkeeper") > 1:
             raise ValueError(f"{config.TEAM_NAMES[team]} has more than one goalkeeper")
+        numbers = [entry["number"] for entry in entries if "number" in entry]
+        for number in numbers:
+            if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= 99:
+                raise ValueError(f"{config.TEAM_NAMES[team]} has a player with shirt number "
+                                 f"{number!r}: numbers go from 1 to 99")
+        repeated = sorted({n for n in numbers if numbers.count(n) > 1})
+        if repeated:
+            raise ValueError(f"{config.TEAM_NAMES[team]} has more than one player with number "
+                             f"{repeated[0]}: each needs their own")
     for key, value in config.KEEPER_SAVE_CHANCE.items():
         if not isinstance(key, int) or not is_chance(value):
             raise ValueError(f"config.KEEPER_SAVE_CHANCE[{key!r}] must map a distance to a chance from 0 to 1")
@@ -1065,6 +1110,23 @@ def validate_config():
         for name in names:
             if name not in config.ACTIONS:
                 raise ValueError(f"config.{list_name} has {name!r}, which isn't in config.ACTIONS")
+    presets = config.ACTION_PRESETS
+    if not isinstance(presets, dict):
+        raise ValueError("config.ACTION_PRESETS must map preset names to lists of action names")
+    for preset, names in presets.items():
+        where = f"The {preset!r} preset in config.ACTION_PRESETS"
+        if not isinstance(preset, str) or not preset.strip():
+            raise ValueError("config.ACTION_PRESETS has a preset without a name")
+        if not isinstance(names, list):
+            raise ValueError(f"{where} must be a list of action names")
+        for name in names:
+            if name not in config.ACTIONS:
+                raise ValueError(f"{where} has {name!r}, which isn't in config.ACTIONS")
+        if len(set(names)) != len(names):
+            raise ValueError(f"{where} has the same action twice")
+        if len(names) > slots:
+            print(f"Note: the {preset!r} preset has {len(names)} actions, more than ACTION_SLOTS "
+                  f"({slots}); players given it get the first {slots}")
     old_style = False
     for team, entries in config.INITIAL_SETUP.items():
         for entry in entries:

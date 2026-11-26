@@ -30,7 +30,7 @@ VERSION = 1
 def state_of(game):
     """What a frame stores about the position."""
     players = [[tile.q, tile.r, tile.player.team, tile.player.facing,
-                tile.player.role, round(tile.player.shield, 4)]
+                tile.player.role, 0, tile.player.number]     # 0: where shields used to be
                for tile in game.board.tiles.values() if tile.player is not None]
     return {"players": players, "ball": list(game.board.ball),
             "score": {str(team): goals for team, goals in game.score.items()},
@@ -240,11 +240,26 @@ def describe_move(record, index):
     if move is None:
         return frame.get("message") or "Kick-off"
     who = team_name(record, frame.get("by"))
+    number = mover_number(record, index)
+    if number is not None:
+        who += f" #{number}"
     action = move["action"]
     text = f"{who}: end turn" if action == "end turn" else f"{who}: {action}"
     if frame.get("message"):
         text += f" - {frame['message']}"
     return text
+
+
+def mover_number(record, index):
+    """The shirt number of the player who made the move into this frame, if known."""
+    move = record["frames"][index]["move"] or {}
+    start = move.get("from")
+    if index == 0 or not start:
+        return None
+    for q, r, *rest in record["frames"][index - 1]["state"]["players"]:
+        if [q, r] == list(start):
+            return rest[4] if len(rest) > 4 else None
+    return None
 
 
 def position_text(record, index):
@@ -271,8 +286,9 @@ def frame_game(record, index):
     board.tiles = {tuple(c): Tile(*c) for c in pitch["tiles"]}
     board.goals = {side: tuple(c) for side, c in pitch["goals"].items()}
     state = record["frames"][index]["state"]
-    for q, r, team, facing, role, shield in state["players"]:
-        board.tiles[(q, r)].player = Player(team, [], facing, role, shield)
+    for q, r, team, facing, role, _shield, *rest in state["players"]:
+        number = rest[0] if rest else None          # replays from before numbers have none
+        board.tiles[(q, r)].player = Player(team, [], facing, role, number)
     board.ball = tuple(state["ball"])
     game = Game.__new__(Game)
     game.board = board

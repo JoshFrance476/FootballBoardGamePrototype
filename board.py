@@ -44,7 +44,7 @@ class Board:
             coord: Tile(tile.q, tile.r,
                         None if tile.player is None else
                         Player(tile.player.team, tile.player.actions, tile.player.facing,
-                               tile.player.role, tile.player.shield))
+                               tile.player.role, tile.player.number))
             for coord, tile in self.tiles.items()
         }
         copy.goals = self.goals     # never changes, so it can be shared
@@ -66,7 +66,8 @@ class Board:
                 actions = entry_actions(entry)
                 facing = entry.get("facing", config.TEAM_FACING[team])
                 role = entry.get("role", "outfield")
-                self.tiles[entry["position"]].player = Player(team, actions, facing, role)
+                self.tiles[entry["position"]].player = Player(team, actions, facing, role,
+                                                              number=entry.get("number"))
 
     # --- Lookup ---
 
