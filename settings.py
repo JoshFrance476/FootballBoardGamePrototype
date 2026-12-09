@@ -469,15 +469,46 @@ def apply_preset(entry, name):
     return [n for n in wanted if n not in slots(entry)]
 
 
-def new_action():
-    """Add an empty action with an unused name and return the name."""
-    name, n = "new action", 1
+def unused_action_name(base="new action"):
+    """base, or base 2, base 3... whichever isn't an action yet."""
+    name, n = base, 1
     while name in config.ACTIONS:
         n += 1
-        name = f"new action {n}"
-    config.ACTIONS[name] = {}
+        name = f"{base} {n}"
+    return name
+
+
+def action_name_error(name):
+    """Why name can't be a new action's name, or None."""
+    if not name.strip():
+        return "A name can't be empty"
+    if name.strip() in config.ACTIONS:
+        return f"There's already an action called {name.strip()!r}"
+    return None
+
+
+def new_action(name=None, action=None):
+    """Add an action (empty unless given) and return its name: an unused
+    "new action N" unless a name is given."""
+    name = name.strip() if name else unused_action_name()
+    config.ACTIONS[name] = dict(action or {})
     changed()
     return name
+
+
+def duplicate_action(name):
+    """Copy an action, destinations and all, as "<name> copy" (or copy 2...),
+    placed right after it. Returns the new name."""
+    new = unused_action_name(f"{name} copy")
+    copied = copy.deepcopy(config.ACTIONS[name])
+    items = []
+    for key, value in config.ACTIONS.items():
+        items.append((key, value))
+        if key == name:
+            items.append((new, copied))
+    config.ACTIONS = dict(items)
+    changed()
+    return new
 
 
 def rename_action(old, new):

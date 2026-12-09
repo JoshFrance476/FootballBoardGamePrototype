@@ -62,6 +62,7 @@ The attacker has the initiative but there is always a probability that things go
 
 Ideas for mechanics:
 
+Left/Right footed - decides which direction actions go - specific actions go against the direction
 Offsides.
 
 Pass (ground ball to a tile)

@@ -8,6 +8,7 @@ permanent; Revert to config.py throws them away.
 import contextlib
 import io
 import math
+import random
 import time
 
 import pygame
@@ -552,8 +553,10 @@ class FormationScreen(Screen):
             ui.Button((x, 86, 70, 24), "< Back", self.close_picker, size=14),
             ui.Button((x + w - 90, 86, 90, 24), "Clear filter", self.clear_filter, size=13,
                       enabled=lambda: bool(self.filter)),
-            ui.Button((x, 450, w, 26), "Empty this slot", self.empty_slot, size=14,
-                      enabled=lambda: filled),
+            ui.Button((x, 450, (w - 6) // 2, 26), "Random", self.random_action, size=14,
+                      enabled=lambda: bool(self.random_choices())),
+            ui.Button((x + (w + 6) // 2, 450, (w - 6) // 2, 26), "Empty this slot", self.empty_slot,
+                      size=14, enabled=lambda: filled),
         ]
 
     # Who's selected
@@ -773,6 +776,24 @@ class FormationScreen(Screen):
     def close_picker(self):
         self.picking = None
         self.build()
+
+    def random_choices(self):
+        """What Random picks from: the listed actions (so the tag filter
+        narrows it) that aren't in the player's slots already, leaving out
+        goalkeeper-only actions for outfield players."""
+        slots = self.slots()
+        return [name for name in self.shown() if name not in slots
+                and (self.keeper() or "goalkeeper" not in config.ACTIONS[name].get("requires", []))]
+
+    def random_action(self):
+        """Put a random action (from random_choices) in the slot being picked for."""
+        choices = self.random_choices()
+        if not choices:
+            self.note = "No other actions to pick from" + (" with those tags" if self.filter else "")
+            return
+        name = random.choice(choices)
+        self.choose(name)
+        self.note = f"Random pick: {name}" + (f" (from {', '.join(self.filter)})" if self.filter else "")
 
     def choose(self, name):
         names = list(self.slots())
@@ -1195,6 +1216,8 @@ class FormationScreen(Screen):
                     (x + 6, self.LIST_TOP + 8), size=14, colour=ui.FAINT_TEXT_COLOUR)
         ui.text(screen, "Greyed out: in another slot (picking it moves it here)",
                 (x, 482), size=12, colour=ui.FAINT_TEXT_COLOUR)
+        ui.text(screen, "Random picks from the list above (tick tags to narrow it)",
+                (x, 498), size=12, colour=ui.FAINT_TEXT_COLOUR)
 
 
 def action_shape(name, coord, facing, team, board):
@@ -1318,7 +1341,8 @@ class ActionsScreen(Screen):
         x, w = 195, 270
         has = self.has_action
         widgets = [
-            ui.Button((10, 50, 170, 34), "+ New action", self.new_action),
+            ui.Button((10, 50, 82, 34), "+ New", self.new_action, size=16),
+            ui.Button((98, 50, 82, 34), "Duplicate", self.duplicate, size=16, enabled=has),
             ui.Button(self.filter_rect(len(actions_module.TAGS)), "Clear", self.clear_filter, size=12,
                       enabled=lambda: bool(self.filter)),
             ui.TextBox((x, 50, w, 32), lambda: self.selected or "", self.rename),
@@ -1434,10 +1458,34 @@ class ActionsScreen(Screen):
     # Edits
 
     def new_action(self):
-        self.selected = settings.new_action()
-        self.filter = []            # so the new one (no tags yet) is listed
-        self.scroll = self.max_scroll()
-        self.message = "New action: set where it moves the player or ball, or what else it does."
+        """Ask for a name and what the action does, then add it."""
+        self.app.push(NewActionScreen(self.app, self))
+
+    def added(self, name, kinds):
+        """NewActionScreen made an action: show it, ready to draw its destinations."""
+        self.select_new(name)
+        action = self.action
+        self.layer = "ball" if isinstance(action.get("ball"), list) and \
+            not isinstance(action.get("self"), list) else "self"
+        if "self" in action or isinstance(action.get("ball"), list):
+            self.message = (f"Added {name!r}: click the pitch to set where it goes "
+                            f"(it starts with one simple destination).")
+        else:
+            self.message = f"Added {name!r}."
+
+    def duplicate(self):
+        name = settings.duplicate_action(self.selected)
+        self.select_new(name)
+        self.message = f"Copied to {name!r}: rename it and change what's different."
+
+    def select_new(self, name):
+        """Select an action just added and scroll the list to it."""
+        self.selected = name
+        if any(tag not in actions_module.action_tags(name) for tag in self.filter):
+            self.filter = []        # make sure it's listed
+        index = self.shown().index(name)
+        row = self.ITEM_HEIGHT + self.ITEM_GAP
+        self.scroll = max(0, min(self.max_scroll(), index * row - self.LIST_RECT.height // 2))
 
     def rename(self, new_name):
         error = settings.rename_action(self.selected, new_name)
@@ -1668,6 +1716,137 @@ class ActionsScreen(Screen):
             lines.append(self.message)
         lines += [n for n in notes if self.selected and repr(self.selected) in n]
         ui.wrapped(screen, "\n".join(lines), area, size=15, colour=colour)
+
+
+class NewActionScreen(Screen):
+    """Over the Actions editor: name a new action and tick what it does. Types
+    that can't go with the ones ticked are greyed out (see
+    actions.type_blocked); the settings come from actions.build_action."""
+
+    def __init__(self, app, editor):
+        super().__init__(app)
+        self.editor = editor
+        self.kinds = []
+        self.name = settings.unused_action_name()
+        self.error = None
+        self.panel = pygame.Rect(0, 0, 600, 300)
+        self.panel.center = (WIDTH // 2, HEIGHT // 2)
+        left, top = self.panel.left + 24, self.panel.top
+        self.box = ui.TextBox((left + 70, top + 52, self.panel.width - 118, 34), lambda: self.name,
+                              self.set_name)
+        self.box.editing, self.box.draft = True, self.name
+        width = (self.panel.width - 48 - 6 * 6) // 7
+        self.toggles = []
+        for i, kind in enumerate(actions_module.BUILD_TYPES):
+            rect = (left + i * (width + 6), top + 124, width, 32)
+            self.toggles.append(ui.Toggle(rect, kind, self.kind_getter(kind), self.kind_setter(kind),
+                                          enabled=self.kind_enabled(kind), size=15))
+        self.widgets = [self.box] + self.toggles + [
+            ui.Button((left, self.panel.bottom - 54, 130, 36), "Cancel", self.back),
+            ui.Button((self.panel.right - 24 - 160, self.panel.bottom - 54, 160, 36), "Create",
+                      self.create, enabled=self.can_create),
+        ]
+
+    def set_name(self, text):
+        self.name = text
+
+    def kind_getter(self, kind):
+        return lambda: kind in self.kinds
+
+    def kind_setter(self, kind):
+        def set_value(on):
+            if on and kind not in self.kinds:
+                self.kinds.append(kind)
+            elif not on:
+                self.kinds = [k for k in self.kinds if k != kind]
+        return set_value
+
+    def kind_enabled(self, kind):
+        return lambda: kind in self.kinds or actions_module.type_blocked(self.kinds, kind) is None
+
+    def current_name(self):
+        return self.box.draft if self.box.editing else self.name
+
+    def can_create(self):
+        return bool(self.kinds) and settings.action_name_error(self.current_name()) is None
+
+    def create(self):
+        if self.box.editing:
+            self.box.commit()
+        error = settings.action_name_error(self.name) or (None if self.kinds else "Tick what it does")
+        if error:
+            self.error = error
+            return
+        action = actions_module.build_action(self.kinds)
+        name = settings.new_action(self.name, action)
+        self.app.pop()
+        self.editor.added(name, list(self.kinds))
+
+    def handle(self, event):
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE and not self.box.editing:
+            self.back()
+            return True
+        if event.type == pygame.KEYDOWN and event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            if self.box.editing:
+                self.box.commit()
+            if self.can_create():
+                self.create()
+            return True
+        super().handle(event)
+        return True                                 # nothing reaches the editor underneath
+
+    def summary(self):
+        """What the action will do, in a line."""
+        if not self.kinds:
+            return "Tick one or more things it does. You can change everything afterwards."
+        action = actions_module.build_action(self.kinds)
+        parts = []
+        if "possession" in action.get("requires", []):
+            parts.append("needs the ball")
+        elif "no_possession" in action.get("requires", []):
+            parts.append("only without the ball")
+        if action.get("shove"):
+            parts.append("shoves a neighbouring opponent back")
+        elif "self" in action and action.get("ball") == "with_player":
+            parts.append("moves the player with the ball" if "possession" in action.get("requires", [])
+                         else "moves the player, with the ball if they have it")
+        elif "self" in action:
+            parts.append("moves the player")
+        if isinstance(action.get("ball"), list):
+            parts.append("lofts the ball" if action.get("lofted") else "passes the ball")
+        elif action.get("lofted"):
+            parts.append("over other players")
+        if action.get("shoot"):
+            parts.append("then shoots" if "self" in action else "shoots")
+        if action.get("turn"):
+            parts.append("turns them round")
+        tags = ", ".join(actions_module.auto_tags(action))
+        return "It " + ", ".join(parts) + f".  Tags: {tags}"
+
+    def draw(self, screen):
+        self.editor.draw(screen)
+        shade = pygame.Surface(config.SCREEN_SIZE, pygame.SRCALPHA)
+        shade.fill(config.FULL_TIME_SHADE)
+        screen.blit(shade, (0, 0))
+        pygame.draw.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
+                         border_radius=config.BUTTON_RADIUS * 2)
+        left, top = self.panel.left + 24, self.panel.top
+        ui.text(screen, "New action", (left, top + 16), bold=True)
+        ui.text(screen, "Name", (left, top + 69), size=16, anchor="midleft")
+        ui.text(screen, "What it does", (left, top + 102), size=16, bold=True)
+        hovered = next((t for t in self.toggles if t.rect.collidepoint(ui.mouse_pos())), None)
+        line, colour = self.summary(), ui.FAINT_TEXT_COLOUR
+        if hovered is not None and not hovered.enabled():
+            line, colour = "Can't add " + hovered.label + ": " + \
+                actions_module.type_blocked(self.kinds, hovered.label), ui.ERROR_COLOUR
+        elif self.error:
+            line, colour = self.error, ui.ERROR_COLOUR
+        elif settings.action_name_error(self.current_name()):
+            line, colour = settings.action_name_error(self.current_name()), ui.ERROR_COLOUR
+        ui.wrapped(screen, line, pygame.Rect(left, top + 168, self.panel.width - 48, 60), size=15,
+                   colour=colour)
+        for widget in self.widgets:
+            widget.draw(screen)
 
 
 # --- The match ---

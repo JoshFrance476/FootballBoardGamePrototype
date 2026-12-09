@@ -292,9 +292,10 @@ SHOT_CHANCE = {
 #   "tags":     list of tags shown with the action and used to filter the
 #               action list: "move", "dribble", "pass", "lob", "shoot",
 #               "shove", "turn". Usually left out: the tags are
-#               worked out from what the action does (moves the player =
-#               move, carries the ball = dribble, ball to a tile = pass, or
-#               lob if lofted, and shoot / shove / turn). A list here
+#               worked out from what the action does (moves the player
+#               with the ball = dribble, without it = move - one that works
+#               either way, like reposition, is both - ball to a tile = pass,
+#               or lob if lofted, and shoot / shove / turn). A list here
 #               replaces that, e.g. "tags": ["pass", "move"].
 #
 # Offsets are axial (dq, dr) steps written for a player facing right. For a
@@ -312,35 +313,29 @@ ACTIONS = {
         "ball": "with_player",
         "face_movement": True,
     },
-    "sprint": {                 # two steps forward, only without the ball
+    "dash": {
         "requires": ["no_possession"],
-        "self": [(2, -1), (2, -2), (2, 0), (1, 1), (0, 2)],
+        "self": [(2, -1), (1, 1)],
     },
-    "pass": {
+    "lofted through ball": {
         "requires": ["possession"],
-        "ball": [(2, 0), (2, -2), (2, -1), (0, 2), (1, 1)],
-    },
-    "lob": {                    # long ball over the top: can't be blocked
-        "requires": ["possession"],
-        "ball": [(3, -3), (0, 3), (2, 2), (4, -2), (4, 0)],
+        "ball": [(2, 2), (4, -2)],
         "lofted": True,
     },
     "pass and move": {
         "requires": ["possession"],
         "self": (2, 0),
-        "ball": [(1, 2), (3, -2), (2, -2), (0, 2)],
+        "ball": [(1, 2), (3, -2)],
     },
     "dribble": {                # run with the ball, forward-up or forward-down
         "requires": ["possession"],
-        "self": [(2, -1), (1, 1), (2, -2), (0, 2)],
+        "self": [(2, -1), (1, 1)],
         "ball": "with_player",
     },
-    "backheel": {
+    "backpass": {
         "requires": ["possession"],
-        "ball": [(-1, -1), (-2, 1), (-2, 0), (-1, 0)],
-        "lofted": True,
+        "ball": [(-1, -1), (-2, 1)],
     },
-
     "shoot": {
         "requires": ["possession"],
         "shoot": True,
@@ -360,8 +355,8 @@ ACTIONS = {
         "ball": [(1, 1), (2, -1), (3, -1), (2, 1), (2, -3), (-1, 3), (3, -2), (1, 2)],
     },
     "shove": {                  # push a neighbouring opponent straight back a tile and take their place
-        "shove": True,
         "face_movement": True,
+        "shove": True,
     },
     "turn and run": {
         "requires": ["possession"],
@@ -374,20 +369,80 @@ ACTIONS = {
         "ball": [(-1, 3), (2, -3), (2, -4), (-2, 4)],
         "lofted": True,
     },
+    "short pass": {
+        "requires": ["possession"],
+        "ball": [(2, -1), (1, 1)],
+    },
+    "clearance": {
+        "requires": ["possession"],
+        "ball": [(4, -1), (3, 1)],
+        "lofted": True,
+    },
+    "scoop": {
+        "requires": ["possession"],
+        "ball": [(2, -1), (1, 1)],
+        "lofted": True,
+    },
+    "driven pass": {
+        "requires": ["possession"],
+        "ball": (3, 0),
+    },
+    "layoff": {
+        "requires": ["possession"],
+        "ball": [(0, -1), (-1, 1)],
+    },
+    "backroll": {
+        "requires": ["possession"],
+        "ball": (-1, 0),
+    },
+    "flick-on": {
+        "requires": ["possession"],
+        "ball": (1, 0),
+    },
+    "square pass": {
+        "requires": ["possession"],
+        "ball": [(1, -2), (-1, 2)],
+    },
+    "diagonal pass": {
+        "requires": ["possession"],
+        "ball": [(2, -2), (0, 2)],
+    },
+    "sprint": {                 # two steps forward, only without the ball
+        "requires": ["no_possession"],
+        "self": (2, 0),
+    },
+    "track back": {
+        "requires": ["no_possession"],
+        "self": (-2, 0),
+    },
+    "shift": {
+        "requires": ["no_possession"],
+        "self": [(1, -2), (-1, 2)],
+    },
+    "diagonal run": {
+        "requires": ["no_possession"],
+        "self": [(2, -2), (0, 2)],
+    },
+    "long ball": {
+        "requires": ["possession"],
+        "ball": (4, 0),
+        "lofted": True,
+    },
 }
 
 # Every player has their base actions, plus up to ACTION_SLOTS more of your
 # choice in their "slots" (in INITIAL_SETUP; drag them in on Formation >
 # select a player > Actions...). Buttons show base actions first, then slots.
-BASE_ACTIONS = ["reposition", "pass", "shoot", "turn"]           # outfield players
-KEEPER_BASE_ACTIONS = ["reposition", "pass", "throw", "turn"]    # goalkeepers
+BASE_ACTIONS = ["reposition", "shoot", "turn"]  # outfield players
+KEEPER_BASE_ACTIONS = ["reposition", "throw", "turn"]  # goalkeepers
 ACTION_SLOTS = 8
 
 # Named lists of slot actions, to give players in one go from their panel on
 # the Formation / Team screen (saved from a player there too). Giving a player
 # a preset copies it: changing the preset later doesn't change them.
 ACTION_PRESETS = {
-    "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+    "original": ["dash", "lofted through ball", "pass and move", "dribble", "backpass",
+                 "shove", "cross"],
 }
 
 # Which way each team's players face at kick-off
@@ -417,7 +472,7 @@ INITIAL_SETUP = {
         {"number": 59, "slots": [], "position": (-1, 4)},
         {"number": 79, "slots": [], "position": (2, 1)},
         {"number": 10, "slots": [], "position": (0, 5)},
-        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 3)},
+        {"number": 9, "slots": [], "position": (2, 3)},
     ],
     AWAY: [                                                   # attacking left
         {"number": 33, "slots": [], "position": (8, 3), "role": "goalkeeper"},

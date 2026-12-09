@@ -679,14 +679,15 @@ TAGS = ["move", "dribble", "pass", "lob", "shoot", "shove", "turn"]
 
 
 def auto_tags(action):
-    """The tags an action's keys give it, in TAGS order: moves the player =
-    move, carries the ball = dribble, ball to a tile = pass (lob if lofted;
-    a lofted carry adds lob too), and shoot, shove and turn."""
+    """The tags an action's keys give it, in TAGS order: moves the player with
+    the ball = dribble, without it = move (an action carrying the ball that
+    doesn't need it, like reposition, does both), ball to a tile = pass (lob
+    if lofted; a lofted carry adds lob too), and shoot, shove and turn."""
     tags = set()
-    if "self" in action:
-        tags.add("move")
     ball = action.get("ball")
     lofted = action.get("lofted", False)
+    if "self" in action and (ball != WITH_PLAYER or "possession" not in action.get("requires", [])):
+        tags.add("move")
     if ball == WITH_PLAYER:
         tags.add("dribble")
         if lofted:
@@ -707,6 +708,77 @@ def action_tags(action):
     if "tags" in action:
         return [tag for tag in TAGS if tag in action["tags"]]
     return auto_tags(action)
+
+
+# --- Building a new action from the types it combines (the Actions editor's New) ---
+
+BUILD_TYPES = ["move", "dribble", "pass", "lob", "shoot", "shove", "turn"]
+
+
+def type_blocked(chosen, kind):
+    """Why `kind` can't be added to the types already chosen, or None if it can.
+    The rules follow what one action can do: one thing happens to the ball
+    (carried, passed or lofted, or shot from the feet), and a shove does
+    nothing else but turn."""
+    chosen = set(chosen) - {kind}
+    if not chosen:
+        return None
+    if kind == "shove" or "shove" in chosen:
+        if chosen | {kind} <= {"shove", "turn"}:
+            return None
+        return "a shove can only be combined with turn"
+    if kind == "pass" and chosen & {"lob", "dribble", "shoot"}:
+        return "the ball can only do one thing: pass, lob, dribble or shoot"
+    if kind == "lob" and chosen & {"pass", "shoot"}:
+        return "the ball can only do one thing: pass, lob or shoot"
+    if kind == "dribble" and "pass" in chosen:
+        return "a dribble keeps the ball, so it can't pass as well"
+    if kind == "shoot" and chosen & {"pass", "lob"}:
+        return "the ball can't be passed and shot"
+    if kind == "shoot" and "move" in chosen and "dribble" not in chosen:
+        return "moving away from the ball then shooting can't work: add dribble"
+    if kind == "move" and "shoot" in chosen and "dribble" not in chosen:
+        return "moving away from the ball then shooting can't work: add dribble"
+    if kind == "move" and chosen & {"dribble"} and chosen & {"lob", "shoot"}:
+        return "this needs the ball, so it's a dribble: move would add nothing"
+    if kind in ("lob", "shoot") and {"move", "dribble"} <= chosen:
+        return "move + dribble works with or without the ball; untick move to need it"
+    return None
+
+
+def build_action(kinds):
+    """A new action dict doing the chosen types, with simple starting
+    destinations (one tile forward to move or dribble, two to pass, three to
+    lob) to be redrawn on the grid. A dribble moves the player with the ball
+    and needs it; move + dribble moves them either way, carrying the ball if
+    they have it (like reposition). Lob with dribble is a lofted carry (over
+    players)."""
+    kinds = set(kinds)
+    action = {}
+    if kinds & {"pass", "lob", "shoot"} or ("dribble" in kinds and "move" not in kinds):
+        action["requires"] = ["possession"]
+    elif kinds == {"move"} or kinds == {"move", "turn"}:
+        action["requires"] = ["no_possession"]      # a plain move leaves the ball behind
+    if kinds & {"move", "dribble"}:
+        # A pass or lob after moving is the action's one choice, so the move is a single offset
+        action["self"] = (1, 0) if kinds & {"pass", "lob"} and "dribble" not in kinds else [(1, 0)]
+    if "dribble" in kinds:
+        action["ball"] = WITH_PLAYER
+    elif "pass" in kinds:
+        action["ball"] = [(2, 0)]
+    elif "lob" in kinds:
+        action["ball"] = [(3, 0)]
+    if "lob" in kinds:
+        action["lofted"] = True
+    if "turn" in kinds:
+        action["turn"] = True
+    if "shoot" in kinds:
+        action["shoot"] = True
+    if "shove" in kinds:
+        action["shove"] = True
+        if "turn" not in kinds:
+            action["face_movement"] = True
+    return action
 
 
 def lofted_miss_tiles(board, target):

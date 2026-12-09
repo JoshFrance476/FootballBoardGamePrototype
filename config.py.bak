@@ -79,7 +79,6 @@ TAG_COLOURS = {
     "shoot": (255, 135, 135),
     "shove": (200, 160, 255),
     "turn": (205, 205, 205),
-    "shield": (235, 190, 235),
 }
 TAG_TEXT_COLOUR = (20, 20, 20)
 TOOLTIP_BORDER_COLOUR = MID_GREY
@@ -197,7 +196,7 @@ RIGHT, LEFT = 0, 3   # same values as hex_math.RIGHT / hex_math.LEFT
 # Chance, by which side of the carrier the tackler is on ("front" is the
 # three neighbouring tiles on the side the carrier faces, "behind" the other
 # three): for a tackle by moving across, where the tackler starts; for going
-# past, where the opponent is. Shields only count against moving across.
+# past, where the opponent is.
 TACKLE_CHANCE = {
     "front": 0.8,
     "behind": 0.4,
@@ -277,11 +276,6 @@ SHOT_CHANCE = {
 #               The step can cross the opposing carrier (a tackle), and
 #               pushing someone across your own carrier gives them a tackle.
 #               Can't be combined with "self", "ball", "shoot" or "lofted".
-#   "shield":   an amount from 0 to 1 taken off the chance of an opponent
-#               tackling the player by moving across them, e.g. 0.3
-#               turns an 80% tackle into 50%. Lasts until the start of their
-#               team's next turn, or until the player moves. Shields don't add
-#               up: a second one only counts if it's bigger.
 #   "shoot":    True to shoot at the goal, with a chance from SHOT_CHANCE.
 #               The player must have the ball at their feet by this point.
 #               A goal sends everyone back to kick-off and gives the next
@@ -297,10 +291,11 @@ SHOT_CHANCE = {
 #               (more can be added in actions.REQUIREMENTS)
 #   "tags":     list of tags shown with the action and used to filter the
 #               action list: "move", "dribble", "pass", "lob", "shoot",
-#               "shove", "turn", "shield". Usually left out: the tags are
-#               worked out from what the action does (moves the player =
-#               move, carries the ball = dribble, ball to a tile = pass, or
-#               lob if lofted, and shoot / shove / turn / shield). A list here
+#               "shove", "turn". Usually left out: the tags are
+#               worked out from what the action does (moves the player
+#               with the ball = dribble, without it = move - one that works
+#               either way, like reposition, is both - ball to a tile = pass,
+#               or lob if lofted, and shoot / shove / turn). A list here
 #               replaces that, e.g. "tags": ["pass", "move"].
 #
 # Offsets are axial (dq, dr) steps written for a player facing right. For a
@@ -328,7 +323,7 @@ ACTIONS = {
     },
     "lob": {                    # long ball over the top: can't be blocked
         "requires": ["possession"],
-        "ball": [(3, -3), (0, 3), (2, 2), (4, -2), (4, 0)],
+        "ball": [(2, 2), (4, -2), (4, -3), (1, 3)],
         "lofted": True,
     },
     "pass and move": {
@@ -341,12 +336,10 @@ ACTIONS = {
         "self": [(2, -1), (1, 1), (2, -2), (0, 2)],
         "ball": "with_player",
     },
-    "backheel": {
+    "backpass": {
         "requires": ["possession"],
-        "ball": [(-1, -1), (-2, 1), (-2, 0), (-1, 0)],
-        "lofted": True,
+        "ball": [(-1, -1), (-2, 1)],
     },
-
     "shoot": {
         "requires": ["possession"],
         "shoot": True,
@@ -366,12 +359,8 @@ ACTIONS = {
         "ball": [(1, 1), (2, -1), (3, -1), (2, 1), (2, -3), (-1, 3), (3, -2), (1, 2)],
     },
     "shove": {                  # push a neighbouring opponent straight back a tile and take their place
-        "shove": True,
         "face_movement": True,
-    },
-    "shield": {                 # protect the ball: tackles on you are less likely until your next turn
-        "requires": ["possession"],
-        "shield": 0.2,
+        "shove": True,
     },
     "turn and run": {
         "requires": ["possession"],
@@ -384,21 +373,58 @@ ACTIONS = {
         "ball": [(-1, 3), (2, -3), (2, -4), (-2, 4)],
         "lofted": True,
     },
+    "short pass": {
+        "requires": ["possession"],
+        "ball": [(2, -1), (1, 1)],
+    },
+    "long ball": {
+        "requires": ["possession"],
+        "ball": [(4, 0), (4, -1), (3, 1)],
+        "lofted": True,
+    },
+    "Scoop": {
+        "requires": ["possession"],
+        "ball": [(3, 0), (3, -1), (2, 1)],
+        "lofted": True,
+    },
+    "driven pass": {
+        "requires": ["possession"],
+        "ball": (3, 0),
+    },
+    "layoff": {
+        "requires": ["possession"],
+        "ball": [(0, -1), (-1, 1)],
+    },
+    "backroll": {
+        "requires": ["possession"],
+        "ball": (-1, 0),
+    },
+    "flick-on": {
+        "requires": ["possession"],
+        "ball": (1, 0),
+    },
+    "square pass": {
+        "requires": ["possession"],
+        "ball": [(1, -2), (-1, 2)],
+    },
+    "diagonal pass": {
+        "requires": ["possession"],
+        "ball": [(2, -2), (0, 2)],
+    },
 }
 
 # Every player has their base actions, plus up to ACTION_SLOTS more of your
 # choice in their "slots" (in INITIAL_SETUP; drag them in on Formation >
 # select a player > Actions...). Buttons show base actions first, then slots.
-BASE_ACTIONS = ["reposition", "pass", "shoot", "turn"]           # outfield players
-KEEPER_BASE_ACTIONS = ["reposition", "pass", "throw", "turn"]    # goalkeepers
+BASE_ACTIONS = ["reposition", "shoot", "turn"]  # outfield players
+KEEPER_BASE_ACTIONS = ["reposition", "throw", "turn"]  # goalkeepers
 ACTION_SLOTS = 8
 
 # Named lists of slot actions, to give players in one go from their panel on
 # the Formation / Team screen (saved from a player there too). Giving a player
 # a preset copies it: changing the preset later doesn't change them.
 ACTION_PRESETS = {
-    "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shield", "shove",
-                 "cross"],
+    "original": ["sprint", "lob", "pass and move", "dribble", "backpass", "shove", "cross"],
 }
 
 # Which way each team's players face at kick-off
@@ -428,7 +454,7 @@ INITIAL_SETUP = {
         {"number": 59, "slots": [], "position": (-1, 4)},
         {"number": 79, "slots": [], "position": (2, 1)},
         {"number": 10, "slots": [], "position": (0, 5)},
-        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shield", "shove", "cross"], "position": (2, 3)},
+        {"number": 9, "slots": [], "position": (2, 3)},
     ],
     AWAY: [                                                   # attacking left
         {"number": 33, "slots": [], "position": (8, 3), "role": "goalkeeper"},
