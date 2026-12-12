@@ -1,10 +1,12 @@
 """Everything to do with the screen: layout in pixels and drawing."""
 import contextlib
 import math
+import os
 
 import pygame
 
 import config
+import sprites
 import ui
 from actions import action_tags
 from board import shift_top
@@ -30,6 +32,207 @@ def pitch_area(rect):
         _pitch_area = old
 
 
+# --- The match's view ---
+# The canvas is the window (or the monitor, fullscreen), so it's shown
+# pixel for pixel. The menus and the other screens are laid out for
+# config.SCREEN_SIZE (800 x 600) and enlarged to fit it by main.App. The
+# match is drawn on the canvas at its real size: inside match_view(),
+# config's layout settings (SCREEN_SIZE, UI_POSITION, BUTTON_SIZE, the font
+# sizes...) are the canvas's, made from the ones in config.py times a UI
+# scale, and the pitch art is drawn at a whole-number scale (crisp pixels).
+# The art gets the biggest scale that fits with the UI at least
+# config.MATCH_UI_MIN_SCALE; the UI gets the room left, up to
+# config.MATCH_UI_SCALE (both for a 1080-high screen; in proportion for others).
+# Outside match_view() everything is as config.py says.
+
+_canvas_size = (1920, 1080)     # main.App sets it to the window's size
+
+
+def set_canvas_size(size):
+    global _canvas_size
+    _canvas_size = tuple(size)
+
+
+def canvas_size():
+    return _canvas_size
+
+# Sizes in config.py that the match multiplies by MATCH_UI_SCALE
+MATCH_SCALED_SETTINGS = ["SCORE_Y", "BUTTON_SIZE", "BUTTON_GAP", "BUTTON_MARGIN", "BUTTON_FONT_SIZE",
+                         "FONT_SIZE", "BUTTON_RADIUS", "BUTTON_PADDING", "TOOLTIP_FONT_SIZE",
+                         "FULL_TIME_PANEL_SIZE", "HEX_SIZE", "HEX_GAP"]
+
+_ui_scale = 1
+_in_match = False
+
+
+def ui_scale():
+    """How much bigger than config.py's sizes things are drawn: 1, or
+    config.MATCH_UI_SCALE inside match_view()."""
+    return _ui_scale
+
+
+def u(pixels):
+    """A size or position laid out for the 800 x 600 screen, in the current view."""
+    return round(pixels * _ui_scale)
+
+
+# The height the match's UI takes above and below the pitch (800 x 600
+# units): the score and rewind bar above, the turn info and buttons below
+def ui_height():
+    return REWIND_BAR_BOTTOM + 4 + (config.SCREEN_SIZE[1] - config.UI_POSITION[1]) + 2
+
+
+def match_scales(size=None):
+    """(art scale, UI scale) for the match on a canvas of size (w, h)."""
+    if _in_match and size is None:          # config's settings are the canvas's: use the ones picked
+        return sprites.scale(), _ui_scale
+    width, height = size or _canvas_size
+    most = config.MATCH_UI_SCALE * height / 1080
+    least = config.MATCH_UI_MIN_SCALE * height / 1080
+    if not sprites_ready():
+        return sprites.scale(), most
+    art_width, art_height = sprites.pitch_size(1)
+    cap = config.SPRITE_SCALE if isinstance(config.SPRITE_SCALE, int) else None
+    top = max(1, min(height // art_height, width // art_width))
+    if cap is not None:
+        top = min(top, cap)
+    for art in range(top, 0, -1):
+        room = min((height - art_height * art) / ui_height(), (width - art_width * art) / 20)
+        ui_scale = min(most, room)
+        if ui_scale >= least or art == 1:
+            return art, max(0.5, ui_scale)
+    return 1, max(0.5, most)
+
+
+def match_settings(ui_scale=None):
+    """{setting: value} for config's layout settings on the canvas."""
+    s = ui_scale if ui_scale is not None else match_scales()[1]
+    width, height = _canvas_size
+    values = {"SCREEN_SIZE": _canvas_size}
+    for name in MATCH_SCALED_SETTINGS:
+        value = getattr(config, name)
+        values[name] = tuple(round(v * s) for v in value) if isinstance(value, (tuple, list)) else round(value * s)
+    # The turn info keeps its distance from the bottom (the buttons are below it)
+    x, y = config.UI_POSITION
+    values["UI_POSITION"] = (round(x * s), height - round((config.SCREEN_SIZE[1] - y) * s))
+    return values
+
+
+@contextlib.contextmanager
+def match_view(renderer=None, surface=None):
+    """Inside this block the match is laid out on the canvas, and drawn with
+    sprites if it can be (see sprite_drawing). renderer (optional) draws on
+    surface meanwhile."""
+    global _ui_scale, _in_match
+    if _in_match:                           # already in it
+        yield
+        return
+    art, ui_scale = match_scales()
+    values = match_settings(ui_scale)
+    old = {name: getattr(config, name) for name in values}
+    old_scale, _ui_scale, _in_match = _ui_scale, ui_scale, True
+    sprites.set_view_scale(art)
+    old_surface = renderer.screen if renderer is not None else None
+    for name, value in values.items():
+        setattr(config, name, value)
+    if renderer is not None and surface is not None:
+        renderer.screen = surface
+    try:
+        with ui.view(1, (0, 0)), sprite_drawing():      # the match is laid out in pixels
+            yield
+    finally:
+        for name, value in old.items():
+            setattr(config, name, value)
+        _ui_scale, _in_match = old_scale, False
+        sprites.set_view_scale(None)
+        if renderer is not None and surface is not None:
+            renderer.screen = old_surface
+
+
+def in_match_view():
+    return _in_match
+
+
+# --- Drawing with sprites ---
+# A screen that draws the pitch with the art in the assets folder wraps its
+# drawing and input handling in sprite_drawing(). Inside it, tile positions,
+# clicks and drawing all come from the art (see sprites.py), when
+# config.USE_SPRITES is on, the art is there and the pitch matches it.
+# Elsewhere (and otherwise) everything is drawn as coloured hexes.
+
+_sprite_mode = False
+
+
+def sprites_ready():
+    """config.USE_SPRITES is on, the art is there and the pitch is the one it's drawn for."""
+    if not getattr(config, "USE_SPRITES", False) or os.environ.get("FOOTBALL_SPRITES") == "off":
+        return False
+    if not sprites.available():
+        return False
+    return (config.BOARD_COLS, config.BOARD_ROWS, config.SHIFTED_ROWS) == sprites.art_pitch()
+
+
+@contextlib.contextmanager
+def sprite_drawing(on=True):
+    """Inside this block the pitch is drawn (and clicked) with sprites, if
+    sprites_ready(). On a menu screen the art is drawn at the biggest whole
+    scale that fits the pitch's space (the match picks its own)."""
+    global _sprite_mode
+    old, _sprite_mode = _sprite_mode, bool(on) and sprites_ready()
+    own_scale = _sprite_mode and not _in_match
+    old_scale = sprites.set_view_scale(screen_art_scale) if own_scale else None
+    try:
+        yield
+    finally:
+        _sprite_mode = old
+        if own_scale:
+            sprites.set_view_scale(old_scale)
+
+
+def screen_art_scale():
+    """The biggest whole scale the pitch art fits the pitch's space at, in
+    real pixels (config.SPRITE_SCALE, if a number, is the most)."""
+    space = ui.px_rect(pitch_space())
+    width, height = sprites.pitch_size(1)
+    art = max(1, min(space.width // width, space.height // height))
+    if isinstance(config.SPRITE_SCALE, int):
+        art = min(art, config.SPRITE_SCALE)
+    return art
+
+
+def using_sprites():
+    return _sprite_mode
+
+
+def sprite_layout():
+    """(field's top-left, grid's top-left) in real pixels: the field centred
+    in the pitch's space (see pitch_space), on whole pixels."""
+    space = ui.px_rect(pitch_space())
+    key = ("sprites", tuple(space), sprites.scale())
+    if key not in _layout_cache:
+        fw, fh = sprites.pitch_size()
+        field = (space.left + (space.width - fw) // 2, space.top + (space.height - fh) // 2)
+        gx, gy = sprites.grid_origin_in_field()
+        _layout_cache[key] = (field, (field[0] + gx, field[1] + gy))
+    return _layout_cache[key]
+
+
+def tile_pixel(q, r):
+    """A tile's centre in real pixels (sprites only): where its art goes."""
+    _, (gx, gy) = sprite_layout()
+    x, y = sprites.tile_centre(q, r)
+    return gx + x, gy + y
+
+
+def pitch_space():
+    """(left, top, width, height) the pitch is fitted into: the screen's
+    pitch_area if it set one, otherwise between the score and the UI."""
+    if _pitch_area is not None:
+        return tuple(_pitch_area)
+    top = max(config.SCORE_Y + u(22), u(REWIND_BAR_BOTTOM + 4))
+    return u(10), top, config.SCREEN_SIZE[0] - u(20), config.UI_POSITION[1] - u(2) - top
+
+
 def layout():
     """(hex size, gap, origin) that fit the pitch between the score and the UI.
 
@@ -48,14 +251,8 @@ def layout():
         right = max(x for x, _ in points) + half_width
         top = min(y for _, y in points) - half_height
         bottom = max(y for _, y in points) + half_height
-        if area is not None:
-            area_left, area_top, area_width, area_height = area
-            area_bottom = area_top + area_height
-        else:
-            area_top = max(config.SCORE_Y + 22, REWIND_BAR_BOTTOM + 4)
-            area_bottom = config.UI_POSITION[1] - 2
-            area_width = config.SCREEN_SIZE[0] - 20
-            area_left = 10
+        area_left, area_top, area_width, area_height = pitch_space()
+        area_bottom = area_top + area_height
         scale = min(1.0, area_width / (right - left), (area_bottom - area_top) / (bottom - top))
         size, gap = size * scale, gap * scale
         origin = (area_left + area_width / 2 - (left + right) / 2 * scale,
@@ -64,23 +261,54 @@ def layout():
     return _layout_cache[key]
 
 
+SPRITE_HEX_SIZE = 31     # the art's hexes are 54 px across: a corner radius of about 31
+
+
+def shirt_name(team, wearing=None):
+    """The shirt to draw: wearing (a player's own, e.g. from a replay) or else
+    the team's (config.TEAM_SHIRTS), or the first one in the assets if that
+    one isn't there."""
+    shirts = sprites.shirt_names()
+    chosen = wearing or config.TEAM_SHIRTS.get(team)
+    if chosen in shirts or not shirts:
+        return chosen or "test"
+    return shirts[0]
+
+
+def player_sprite(team, facing, look=None, wearing=None):
+    """A player's picture: shirt, then base, head, features and hair."""
+    return sprites.player(shirt_name(team, wearing), facing, sprites.look_layers(look))
+
+
 def hex_size():
+    """A tile's corner radius (layout units)."""
+    if _sprite_mode:
+        return SPRITE_HEX_SIZE * sprites.scale() / ui.view_scale()
     return layout()[0]
 
 
 def scaled(pixels):
-    """A marker size from config, shrunk along with the hexes."""
+    """A marker size from config, shrunk along with the hexes (or as big as the art's)."""
+    if _sprite_mode:
+        size = pixels * sprites.scale() / ui.view_scale()
+        return max(1, round(size)) if ui.view_scale() == 1 else size
     return max(1, round(pixels * hex_size() / config.HEX_SIZE))
 
 
 def tile_centre(q, r):
-    """Pixel centre of a board tile."""
+    """Centre of a board tile (layout units: pixels in the match)."""
+    if _sprite_mode:
+        return ui.from_px(tile_pixel(q, r))
     size, gap, origin = layout()
     return hex_to_pixel(q, r, size, gap, origin)
 
 
 def coord_at_pixel(pos):
     """The axial coordinate under a screen position (may be off the board)."""
+    if _sprite_mode:
+        _, (gx, gy) = sprite_layout()
+        x, y = ui.px(pos)
+        return sprites.tile_at((x - gx, y - gy), None)
     size, gap, origin = layout()
     return pixel_to_hex(*pos, size, gap, origin)
 
@@ -89,6 +317,8 @@ def tile_at_pixel(pos, board):
     """The Tile under a screen position, or None if off the board or in a gap."""
     coord = coord_at_pixel(pos)
     tile = board.get(coord)
+    if _sprite_mode:
+        return tile                 # the art's hexes touch: every point is in one
     if tile is None or not point_in_hex(pos, tile_centre(*coord), hex_size()):
         return None
     return tile
@@ -146,14 +376,14 @@ def end_turn_button():
 
 
 FULL_TIME_CHOICES = ["play again", "quick play menu", "quit"]
-FULL_TIME_LINE_HEIGHT = 24      # each extra line of text (e.g. the ranking change) adds this
+FULL_TIME_LINE_HEIGHT = 24      # each extra line of text (e.g. the ranking change) adds this (800 x 600)
 
 
 def full_time_panel(extra_lines=0):
     """pygame.Rect of the full-time box, centred on the screen, taller for
     extra lines of text under the result."""
     width, height = config.FULL_TIME_PANEL_SIZE
-    rect = pygame.Rect(0, 0, width, height + extra_lines * FULL_TIME_LINE_HEIGHT)
+    rect = pygame.Rect(0, 0, width, height + extra_lines * u(FULL_TIME_LINE_HEIGHT))
     rect.center = (config.SCREEN_SIZE[0] // 2, config.SCREEN_SIZE[1] // 2)
     return rect
 
@@ -164,7 +394,7 @@ def full_time_buttons(choices=FULL_TIME_CHOICES, extra_lines=0):
     width, height = config.BUTTON_SIZE
     gap = config.BUTTON_GAP * 2
     total = len(choices) * width + (len(choices) - 1) * gap
-    y = panel.bottom - height - 20
+    y = panel.bottom - height - u(20)
     return {name: pygame.Rect(panel.centerx - total // 2 + i * (width + gap), y, width, height)
             for i, name in enumerate(choices)}
 
@@ -188,7 +418,7 @@ def action_at_pixel(pos, game):
 # --- Shapes ---
 
 def draw_hexagon(screen, colour, centre, size):
-    pygame.draw.polygon(screen, colour, hex_corners(centre, size))
+    ui.gfx.polygon(screen, colour, hex_corners(centre, size))
 
 
 def draw_bordered_hexagon(screen, colour, border_colour, centre, size, border_width):
@@ -208,10 +438,17 @@ def draw_bordered_hexagon(screen, colour, border_colour, centre, size, border_wi
 # --- Game drawing ---
 
 class Renderer:
-    def __init__(self, screen, font, button_font):
+    def __init__(self, screen, font=None, button_font=None):
         self.screen = screen
-        self.font = font
-        self.button_font = button_font
+
+    # Fonts at the current view's sizes (see match_view)
+    @property
+    def font(self):
+        return ui.font(config.FONT_SIZE)
+
+    @property
+    def button_font(self):
+        return ui.font(config.BUTTON_FONT_SIZE)
 
     def draw(self, game, ai_turn=False, highlight=None, full_time=None):
         """Draw everything. ai_turn: a computer team is playing, so the End turn
@@ -222,10 +459,9 @@ class Renderer:
         targets = set(game.targets)
         previews = set(game.preview_options) - targets     # destinations shown but not clickable
         steps = set(game.selected_step_targets)
-        for tile in game.board:
-            border = self.tile_border(tile, game.selected, targets, highlight, steps, previews)
-            self.draw_tile(tile, border, game.board)
-        self.draw_ball(game.board.ball)
+        borders = {tile.coord: self.tile_border(tile, game.selected, targets, highlight, steps, previews)
+                   for tile in game.board}
+        self.draw_board(game.board, borders)
         self.draw_player_previews(game)
         self.draw_ball_previews(game)
         self.draw_score(game)
@@ -236,6 +472,100 @@ class Renderer:
             self.draw_full_time(game, *(full_time or (FULL_TIME_CHOICES, [])))
 
     # --- Board ---
+
+    def draw_board(self, board, borders, hidden=None, ball="board", shaded=(), shade=None):
+        """The pitch, its players and the ball. borders: {coord: (colour, width)
+        or None} for the tiles to mark (selected, targets...). hidden: a tile
+        whose player isn't drawn (being dragged). ball: where the ball is
+        (board.ball by default; None for no ball). shaded: tiles washed over
+        with shade, an (r, g, b, a) colour (under the players)."""
+        if ball == "board":
+            ball = board.ball
+        if _sprite_mode:
+            self.draw_sprite_board(board, borders, hidden, ball, shaded, shade)
+            return
+        for tile in board:
+            if tile.coord == hidden:
+                player, tile.player = tile.player, None
+                self.draw_tile(tile, borders.get(tile.coord), board)
+                tile.player = player
+            else:
+                self.draw_tile(tile, borders.get(tile.coord), board)
+        if shaded:
+            wash = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+            for coord in shaded:
+                ui.gfx.polygon(wash, shade, hex_corners(tile_centre(*coord), hex_size()))
+            self.screen.blit(wash, (0, 0))
+        if ball is not None:
+            self.draw_ball(ball)
+
+    def draw_sprite_board(self, board, borders, hidden=None, ball=None, shaded=(), shade=None):
+        """draw_board with the art, in layers: field and grid, the goals and
+        each marked tile, the players (top row first, so lower ones overlap the
+        ones above), then the selected tile's highlight and the ball."""
+        field, _ = sprite_layout()
+        self.screen.blit(self.pitch_picture(), field)
+        for side, coord in board.goals.items():
+            sprites.tinted(sprites.HIGHLIGHT, config.GOAL_COLOURS[side], config.SPRITE_GOAL_ALPHA,
+                           filled=True).draw(self.screen, tile_pixel(*coord))
+        for coord in shaded:
+            self.shade_tile(coord, shade)
+        selected = []
+        for coord, border in borders.items():
+            if border is None:
+                continue
+            if border[0] == config.SELECTED_COLOUR:
+                selected.append(coord)          # drawn over the players, below
+            else:
+                sprites.tinted(sprites.HIGHLIGHT, border[0]).draw(self.screen, tile_pixel(*coord))
+        for tile in sorted((t for t in board if t.player is not None and t.coord != hidden),
+                           key=lambda t: (t.r, t.q)):
+            player = tile.player
+            player_sprite(player.team, player.facing, player.look, player.shirt).draw(
+                self.screen, tile_pixel(*tile.coord))
+        for coord in selected:
+            sprites.get(sprites.HIGHLIGHT).draw(self.screen, tile_pixel(*coord))
+        if ball is not None:
+            self.draw_ball(ball, board)
+
+    def shade_tile(self, coord, colour):
+        """Wash an (r, g, b, a) colour over a tile."""
+        if _sprite_mode:
+            alpha = colour[3] if len(colour) > 3 else 255
+            sprites.tinted(sprites.HIGHLIGHT, colour[:3], alpha, filled=True).draw(self.screen, tile_pixel(*coord))
+            return
+        wash = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        ui.gfx.polygon(wash, colour, hex_corners(tile_centre(*coord), hex_size()))
+        self.screen.blit(wash, (0, 0))
+
+    def draw_player_at(self, point, team, keeper=False, facing=None, look=None):
+        """A player being dragged, centred on point (layout units)."""
+        if _sprite_mode:
+            player_sprite(team, facing, look).draw(self.screen, ui.px(point))
+            return
+        colour = config.KEEPER_COLOURS[team] if keeper else config.TEAM_COLOURS[team]
+        ui.gfx.polygon(self.screen, colour, hex_corners(point, hex_size()))
+        if facing is not None:
+            self.draw_facing(point, facing)
+
+    def draw_ball_at(self, point):
+        """The ball being dragged, centred on point (layout units)."""
+        if _sprite_mode:
+            sprites.get(sprites.BALL).draw(self.screen, ui.px(point))
+            return
+        ui.gfx.circle(self.screen, config.BALL_COLOUR, point, 8)
+        ui.gfx.circle(self.screen, config.BLACK, point, 8, 1)
+
+    def pitch_picture(self):
+        """The field with the grid on it, made once for each scale."""
+        key = ("pitch picture", sprites.scale())
+        if key not in _layout_cache:
+            field = sprites.get(sprites.FIELD)
+            picture = pygame.Surface(field.size, pygame.SRCALPHA)
+            picture.blit(field.image, (0, 0))
+            sprites.get(sprites.GRID).draw(picture, field.pivot)
+            _layout_cache[key] = picture
+        return _layout_cache[key]
 
     def tile_border(self, tile, selected, targets, highlight=None, steps=(), previews=()):
         """(colour, width) of the border this tile should have, or None."""
@@ -279,7 +609,7 @@ class Renderer:
         size = hex_size()
         font = ui.font(max(9, round(size * config.PLAYER_NUMBER_SCALE)), True)
         text = font.render(str(number), True, config.PLAYER_NUMBER_COLOUR)
-        self.screen.blit(text, text.get_rect(center=(centre[0], centre[1] - size * 0.5)))
+        ui.blit(self.screen, text, (centre[0], centre[1] - size * 0.5), "center")
 
     def draw_facing(self, centre, facing, colour=config.FACING_COLOUR):
         """Small triangle pointing from the tile centre the way the player faces."""
@@ -292,11 +622,21 @@ class Renderer:
         tip = (cx + ux * scaled(config.FACING_TIP), cy + uy * scaled(config.FACING_TIP))
         bx, by = cx + ux * scaled(config.FACING_BASE), cy + uy * scaled(config.FACING_BASE)
         w = scaled(config.FACING_HALF_WIDTH)
-        pygame.draw.polygon(self.screen, colour,
+        ui.gfx.polygon(self.screen, colour,
                             [tip, (bx + px * w, by + py * w), (bx - px * w, by - py * w)])
 
-    def draw_ball(self, coord):
-        pygame.draw.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
+    def draw_ball(self, coord, board=None):
+        """The ball on its tile. With sprites, a player holding it (if board is
+        given) has it low and in front of them."""
+        if _sprite_mode:
+            x, y = tile_pixel(*coord)
+            holder = board.get(coord).player if board is not None and board.get(coord) else None
+            if holder is not None:
+                dx, dy = sprites.carry_offset(shirt_name(holder.team, holder.shirt), holder.facing)
+                x, y = x + dx, y + dy
+            sprites.get(sprites.BALL).draw(self.screen, (x, y))
+            return
+        ui.gfx.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
                            scaled(config.BALL_RADIUS))
 
     def draw_player_previews(self, game):
@@ -311,9 +651,12 @@ class Renderer:
                 facings.setdefault(outcome.player_to, set()).add(outcome.facing)
         for coord, directions in facings.items():
             centre = tile_centre(*coord)
-            inner = hex_size() - scaled(config.PREVIEW_PLAYER_INSET)
-            pygame.draw.polygon(self.screen, colour, hex_corners(centre, inner),
-                                config.PREVIEW_PLAYER_WIDTH)
+            if _sprite_mode:
+                sprites.tinted(sprites.HIGHLIGHT, colour).draw(self.screen, ui.px(centre))
+            else:
+                inner = hex_size() - scaled(config.PREVIEW_PLAYER_INSET)
+                ui.gfx.polygon(self.screen, colour, hex_corners(centre, inner),
+                                    config.PREVIEW_PLAYER_WIDTH)
             if len(directions) == 1:
                 self.draw_facing(centre, next(iter(directions)), colour)
 
@@ -324,12 +667,12 @@ class Renderer:
         colour = config.TEAM_COLOURS[team]
         inner = hex_size() - scaled(config.PREVIEW_PLAYER_INSET)
         for coord in shape["players"]:
-            pygame.draw.polygon(self.screen, colour, hex_corners(tile_centre(*coord), inner),
+            ui.gfx.polygon(self.screen, colour, hex_corners(tile_centre(*coord), inner),
                                 config.PREVIEW_PLAYER_WIDTH)
             if shape["end_facing"] is not None:
                 self.draw_facing(tile_centre(*coord), shape["end_facing"], colour)
         for coord in shape["balls"]:
-            pygame.draw.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
+            ui.gfx.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
                                scaled(config.BALL_RADIUS) + 2, config.PREVIEW_BALL_WIDTH + 1)
         centre = tile_centre(*shape["from"])
         if shape["turn"] and not shape["players"]:
@@ -338,7 +681,7 @@ class Renderer:
     def draw_ball_previews(self, game):
         """Outline where the chosen (or hovered) action would send the ball."""
         for coord in {o.ball_to for o in game.preview_options.values() if o.ball_to is not None}:
-            pygame.draw.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
+            ui.gfx.circle(self.screen, config.BALL_COLOUR, tile_centre(*coord),
                                scaled(config.BALL_RADIUS), config.PREVIEW_BALL_WIDTH)
 
     # --- UI ---
@@ -347,11 +690,11 @@ class Renderer:
         label = (f"{config.TEAM_NAMES[config.HOME]}  {game.score[config.HOME]}"
                  f"  -  {game.score[config.AWAY]}  {config.TEAM_NAMES[config.AWAY]}")
         text = self.button_font.render(label, True, config.TEXT_COLOUR)
-        rect = self.screen.blit(text, text.get_rect(midtop=(config.SCREEN_SIZE[0] // 2, config.SCORE_Y)))
+        rect = ui.blit(self.screen, text, (config.SCREEN_SIZE[0] // 2, config.SCORE_Y), "midtop")
         if game.turn_limit is not None:
             clock = "Full time" if game.over else f"Turn {game.turn_number} of {game.turn_limit}"
             text = self.button_font.render(clock, True, config.TEXT_COLOUR)
-            self.screen.blit(text, text.get_rect(topright=(config.SCREEN_SIZE[0] - 10, config.SCORE_Y)))
+            ui.blit(self.screen, text, (config.SCREEN_SIZE[0] - u(10), config.SCORE_Y), "topright")
 
     def draw_route(self, info):
         """Show where the hovered move goes (see Game.hover_route): the tiles
@@ -367,19 +710,26 @@ class Renderer:
             for coord in coords:
                 self._highlight_tile(coord, colour)
         for coord in info["threats"]:
-            pygame.draw.polygon(self.screen, config.THREAT_COLOUR,
+            if _sprite_mode:
+                sprites.tinted(sprites.HIGHLIGHT, config.THREAT_COLOUR).draw(self.screen, tile_pixel(*coord))
+                continue
+            ui.gfx.polygon(self.screen, config.THREAT_COLOUR,
                                 hex_corners(tile_centre(*coord), hex_size() - scaled(3)),
                                 max(2, scaled(4)))
 
     def _highlight_tile(self, coord, colour):
         """A see-through wash of colour over a tile, with an outline."""
         centre = tile_centre(*coord)
+        if _sprite_mode:
+            sprites.tinted(sprites.HIGHLIGHT, colour, config.ROUTE_WASH_ALPHA, filled=True).draw(self.screen, ui.px(centre))
+            sprites.tinted(sprites.HIGHLIGHT, colour).draw(self.screen, ui.px(centre))
+            return
         size = hex_size()
         corners = hex_corners((size, size), size)
         wash = pygame.Surface((int(size * 2) + 2, int(size * 2) + 2), pygame.SRCALPHA)
         pygame.draw.polygon(wash, (*colour[:3], config.ROUTE_WASH_ALPHA), corners)
         self.screen.blit(wash, (centre[0] - size, centre[1] - size))
-        pygame.draw.polygon(self.screen, colour, hex_corners(centre, size - scaled(3)),
+        ui.gfx.polygon(self.screen, colour, hex_corners(centre, size - scaled(3)),
                             max(2, scaled(3)))
 
     def draw_tooltip(self, lines, pos):
@@ -389,26 +739,24 @@ class Renderer:
             return
         font = self.tooltip_font()
         rendered = [font.render(line, True, config.TEXT_COLOUR) for line in lines]
-        pad, gap = 8, 2
+        pad, gap = u(8), u(2)
         width = max(surface.get_width() for surface in rendered) + 2 * pad
         height = sum(surface.get_height() for surface in rendered) + gap * (len(rendered) - 1) + 2 * pad
-        box = pygame.Rect(pos[0] + 16, pos[1] + 18, width, height)
-        if box.right > config.SCREEN_SIZE[0] - 4:
-            box.right = pos[0] - 8
-        if box.bottom > config.SCREEN_SIZE[1] - 4:
-            box.bottom = pos[1] - 8
-        box.clamp_ip(self.screen.get_rect())
-        pygame.draw.rect(self.screen, config.FULL_TIME_PANEL_COLOUR, box, border_radius=6)
-        pygame.draw.rect(self.screen, config.TOOLTIP_BORDER_COLOUR, box, 1, border_radius=6)
+        box = pygame.Rect(pos[0] + u(16), pos[1] + u(18), width, height)
+        if box.right > config.SCREEN_SIZE[0] - u(4):
+            box.right = pos[0] - u(8)
+        if box.bottom > config.SCREEN_SIZE[1] - u(4):
+            box.bottom = pos[1] - u(8)
+        box.clamp_ip(pygame.Rect((0, 0), config.SCREEN_SIZE))
+        ui.gfx.rect(self.screen, config.FULL_TIME_PANEL_COLOUR, box, border_radius=u(6))
+        ui.gfx.rect(self.screen, config.TOOLTIP_BORDER_COLOUR, box, max(1, u(1)), border_radius=u(6))
         y = box.top + pad
         for surface in rendered:
             self.screen.blit(surface, (box.left + pad, y))
             y += surface.get_height() + gap
 
     def tooltip_font(self):
-        if getattr(self, "_tooltip_font", None) is None:
-            self._tooltip_font = pygame.font.SysFont(config.FONT_NAME, config.TOOLTIP_FONT_SIZE)
-        return self._tooltip_font
+        return ui.font(config.TOOLTIP_FONT_SIZE)
 
     def draw_full_time(self, game, choices=FULL_TIME_CHOICES, lines=()):
         """Dim the screen and show the result, any extra lines, and the choice buttons."""
@@ -416,15 +764,15 @@ class Renderer:
         shade.fill(config.FULL_TIME_SHADE)
         self.screen.blit(shade, (0, 0))
         panel = full_time_panel(len(lines))
-        pygame.draw.rect(self.screen, config.FULL_TIME_PANEL_COLOUR, panel,
+        ui.gfx.rect(self.screen, config.FULL_TIME_PANEL_COLOUR, panel,
                          border_radius=config.BUTTON_RADIUS * 2)
         title = self.font.render("Full time", True, config.TEXT_COLOUR)
-        self.screen.blit(title, title.get_rect(midtop=(panel.centerx, panel.top + 20)))
+        self.screen.blit(title, title.get_rect(midtop=(panel.centerx, panel.top + u(20))))
         result = self.button_font.render(game.result_text(), True, config.TEXT_COLOUR)
-        self.screen.blit(result, result.get_rect(midtop=(panel.centerx, panel.top + 60)))
+        self.screen.blit(result, result.get_rect(midtop=(panel.centerx, panel.top + u(60))))
         for i, line in enumerate(lines):
             text = self.button_font.render(line, True, config.TEXT_COLOUR)
-            y = panel.top + 60 + (i + 1) * FULL_TIME_LINE_HEIGHT
+            y = panel.top + u(60) + (i + 1) * u(FULL_TIME_LINE_HEIGHT)
             self.screen.blit(text, text.get_rect(midtop=(panel.centerx, y)))
         for name, rect in full_time_buttons(choices, len(lines)).items():
             self.draw_button(rect, name.capitalize(), config.BUTTON_COLOUR, config.BUTTON_TEXT_COLOUR)
@@ -440,10 +788,10 @@ class Renderer:
                          (config.UI_POSITION[0], rect.bottom))
         if game.status:
             status = self.button_font.render(game.status, True, config.TEXT_COLOUR)
-            self.screen.blit(status, status.get_rect(midleft=(rect.right + 20, rect.centery)))
+            self.screen.blit(status, status.get_rect(midleft=(rect.right + u(20), rect.centery)))
 
     def draw_button(self, rect, label, fill, text_colour):
-        pygame.draw.rect(self.screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+        ui.gfx.rect(self.screen, fill, rect, border_radius=config.BUTTON_RADIUS)
         text = self.fit_label(label, text_colour, rect.inflate(-2 * config.BUTTON_PADDING,
                                                                -2 * config.BUTTON_PADDING))
         self.screen.blit(text, text.get_rect(center=rect.center))
@@ -484,11 +832,11 @@ class Renderer:
     def draw_action_buttons(self, game):
         for name, rect in action_buttons(game):
             fill, text_colour = self.button_colours(game, name)
-            pygame.draw.rect(self.screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+            ui.gfx.rect(self.screen, fill, rect, border_radius=config.BUTTON_RADIUS)
             tags_bottom = self.draw_button_tags(rect, action_tags(name),
                                                 faded=fill == config.BUTTON_DISABLED_COLOUR)
             area = pygame.Rect(rect.left, tags_bottom, rect.width, rect.bottom - tags_bottom)
-            area = area.inflate(-2 * config.BUTTON_PADDING, -2)
+            area = area.inflate(-2 * config.BUTTON_PADDING, -u(2))
             label = self.fit_label(name.capitalize(), text_colour, area)
             self.screen.blit(label, label.get_rect(center=area.center))
 
@@ -496,12 +844,13 @@ class Renderer:
         """An action's tags across the top of its button, as pills (smaller
         text if needed), or plain colour bars if even the smallest won't fit.
         Returns the y just below them."""
-        top = rect.top + 4
+        top = rect.top + u(4)
         if not tags:
             return top
-        room = rect.width - 8
-        for size in (12, 11, 10, 9, 8):
-            pad, gap = (10, 3) if size >= 11 else (6, 2)
+        room = rect.width - u(8)
+        for base in (12, 11, 10, 9, 8):
+            size = u(base)
+            pad, gap = (u(10), u(3)) if base >= 11 else (u(6), u(2))
             widths = [ui.font(size).size(tag)[0] + pad for tag in tags]
             total = sum(widths) + gap * (len(tags) - 1)
             if total <= room:
@@ -512,11 +861,11 @@ class Renderer:
                     x += width + gap
                 return top + height
         # Too narrow for any text: a colour bar per tag
-        width = (room - 2 * (len(tags) - 1)) / len(tags)
+        width = (room - u(2) * (len(tags) - 1)) / len(tags)
         for i, tag in enumerate(tags):
-            bar = pygame.Rect(round(rect.left + 4 + i * (width + 2)), top, max(2, round(width)), 6)
-            ui.draw_tag_pill(self.screen, bar, "", 8, faded)
-        return top + 6
+            bar = pygame.Rect(round(rect.left + u(4) + i * (width + u(2))), top, max(2, round(width)), u(6))
+            ui.draw_tag_pill(self.screen, bar, "", u(8), faded)
+        return top + u(6)
 
     def draw_end_turn_button(self, game, ai_turn=False):
         if game.over:

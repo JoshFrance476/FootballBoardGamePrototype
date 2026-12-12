@@ -112,6 +112,12 @@ def config_defaults():
         "INTERCEPT_CHANCE": 0.0,            # 0 = no interceptions
         "LOFTED_MISS_CHANCE": 0.25,         # lofted balls landing next to the target
         "MISS_COLOUR": (120, 200, 255),     # hovered lofted ball: where a miss could land
+        "USE_SPRITES": False,
+        "SPRITE_SCALE": "auto",
+        "MATCH_UI_SCALE": 1.45,
+        "TEAM_SHIRTS": {config.HOME: "test", config.AWAY: "test"},
+        "MATCH_UI_MIN_SCALE": 0.8,
+        "SPRITE_GOAL_ALPHA": 110,
         "OUT_OF_HALF_SHADE": (0, 0, 0, 110),
         "PLAYER_NUMBER_COLOUR": (255, 255, 255),
         "PLAYER_NUMBER_SCALE": 0.55,
@@ -1052,6 +1058,13 @@ def validate_config():
         raise ValueError("config.AI_PROGRESS_STOP must be None or a whole number, 1 or more")
     if not isinstance(config.FULLSCREEN, bool):
         raise ValueError("config.FULLSCREEN must be True or False")
+    for name in ("MATCH_UI_SCALE", "MATCH_UI_MIN_SCALE"):
+        value = getattr(config, name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.5 <= value <= 4:
+            raise ValueError(f"config.{name} must be a number from 0.5 to 4")
+    if config.SPRITE_SCALE != "auto" and (isinstance(config.SPRITE_SCALE, bool)
+                                          or not isinstance(config.SPRITE_SCALE, int) or config.SPRITE_SCALE < 1):
+        raise ValueError('config.SPRITE_SCALE must be "auto" or a whole number, 1 or more')
     if not isinstance(config.DARK_MODE, bool):
         raise ValueError("config.DARK_MODE must be True or False")
     if not isinstance(config.DARK_MODE_COLOURS, dict):
@@ -1109,6 +1122,10 @@ def validate_config():
     for team, controller in config.CONTROLLERS.items():
         if controller not in ("human", "ai"):
             raise ValueError(f"config.CONTROLLERS[{team!r}] must be 'human' or 'ai'")
+    if (not isinstance(config.TEAM_SHIRTS, dict) or set(config.TEAM_SHIRTS) != {config.HOME, config.AWAY}
+            or not all(isinstance(v, str) and v for v in config.TEAM_SHIRTS.values())):
+        raise ValueError("config.TEAM_SHIRTS must give each team a shirt's name, "
+                         "e.g. {HOME: \"test\", AWAY: \"test\"}")
     if (not isinstance(config.AI_CHASE_BOOST, dict)
             or set(config.AI_CHASE_BOOST) - {"behind", "level", "ahead"}
             or not all(isinstance(v, (int, float)) and v > -1 for v in config.AI_CHASE_BOOST.values())):
@@ -1145,6 +1162,14 @@ def validate_config():
             if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= 99:
                 raise ValueError(f"{config.TEAM_NAMES[team]} has a player with shirt number "
                                  f"{number!r}: numbers go from 1 to 99")
+        for entry in entries:
+            look = entry.get("look")
+            if look is not None and (not isinstance(look, dict)
+                                     or set(look) - {"base", "head", "features", "hair"}
+                                     or not all(isinstance(v, str) for v in look.values())):
+                raise ValueError(f"A player at {entry['position']} has look {look!r}: it must be like "
+                                 '{"base": "...", "head": "...", "features": "...", "hair": "..."} '
+                                 "(picture names)")
         repeated = sorted({n for n in numbers if numbers.count(n) > 1})
         if repeated:
             raise ValueError(f"{config.TEAM_NAMES[team]} has more than one player with number "

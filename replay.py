@@ -101,6 +101,15 @@ def pitch_info(game):
             "turn_limit": game.turn_limit}
 
 
+def kit_info(game):
+    """What a replay stores about how the players looked: each team's shirt
+    and each player's look, by team and shirt number."""
+    looks = [[tile.player.team, tile.player.number, tile.player.look]
+             for tile in game.board.tiles.values()
+             if tile.player is not None and tile.player.look and tile.player.number is not None]
+    return {"shirts": {str(team): shirt for team, shirt in config.TEAM_SHIRTS.items()}, "looks": looks}
+
+
 def new_record(game, controllers, ranked=None):
     """The replay for a finished RecordingGame. controllers: {team: "human"/"ai"};
     ranked: the ranked opponent's name, if it was a ranked match."""
@@ -115,6 +124,7 @@ def new_record(game, controllers, ranked=None):
         "controllers": {str(team): kind for team, kind in controllers.items()},
         "ranked": ranked,
         "pitch": pitch_info(game),
+        "kits": kit_info(game),
         "settings": settings_text(),
         "frames": game.frames,
         "timestamps": [],
@@ -127,7 +137,7 @@ def match_record(game):
     return {"teams": {str(config.HOME): config.TEAM_NAMES[config.HOME],
                       str(config.AWAY): config.TEAM_NAMES[config.AWAY]},
             "home": config.HOME, "away": config.AWAY, "controllers": {}, "ranked": None,
-            "pitch": pitch_info(game), "frames": game.frames, "timestamps": []}
+            "pitch": pitch_info(game), "kits": kit_info(game), "frames": game.frames, "timestamps": []}
 
 
 # --- Files ---
@@ -286,9 +296,13 @@ def frame_game(record, index):
     board.tiles = {tuple(c): Tile(*c) for c in pitch["tiles"]}
     board.goals = {side: tuple(c) for side, c in pitch["goals"].items()}
     state = record["frames"][index]["state"]
+    kits = record.get("kits") or {}                 # replays from before kits have none
+    shirts = {int(team): shirt for team, shirt in kits.get("shirts", {}).items()}
+    looks = {(team, number): look for team, number, look in kits.get("looks", [])}
     for q, r, team, facing, role, _shield, *rest in state["players"]:
         number = rest[0] if rest else None          # replays from before numbers have none
-        board.tiles[(q, r)].player = Player(team, [], facing, role, number)
+        board.tiles[(q, r)].player = Player(team, [], facing, role, number,
+                                            looks.get((team, number)), shirts.get(team))
     board.ball = tuple(state["ball"])
     game = Game.__new__(Game)
     game.board = board

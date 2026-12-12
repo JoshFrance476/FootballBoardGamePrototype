@@ -4,20 +4,132 @@ used the event) and draw(screen).
 
 Values are read and written through get/set functions, so a widget always
 shows the current setting even if something else changed it.
+
+Layout units: the menus are laid out for config.SCREEN_SIZE (800 x 600)
+and drawn at the window's real size. Positions, sizes and font sizes given
+to this module (and to gfx, blit and font) are in those layout units; inside
+view(scale, offset) they're turned into pixels as they're drawn, so the
+text and shapes are sharp at any size. main.App sets the view for each
+screen (the match is laid out in pixels: scale 1). Mouse positions reach
+the screens in layout units too.
 """
+import contextlib
+
 import pygame
 
 import config
 
 TITLE_SIZE = 40
 ROW_HEIGHT = 34
-MOUSE_OFFSET = (0, 0)   # where the game sits in the window (set by main.App when fullscreen)
+# Turns a position in the window into one on the screen being shown (set
+# by main.App, which scales the game to fit the window)
+MOUSE_MAP = None
 
 
 def mouse_pos():
-    """The mouse position on the game (not the window)."""
-    x, y = pygame.mouse.get_pos()
-    return x - MOUSE_OFFSET[0], y - MOUSE_OFFSET[1]
+    """The mouse position on the screen being shown (not the window)."""
+    pos = pygame.mouse.get_pos()
+    return MOUSE_MAP(pos) if MOUSE_MAP is not None else pos
+
+# --- Layout units to pixels ---
+
+_view = (1, 0, 0)       # scale, left, top
+
+
+@contextlib.contextmanager
+def view(scale=1, offset=(0, 0)):
+    """Inside this block layout units are drawn scale times bigger, from offset (pixels)."""
+    global _view
+    old, _view = _view, (scale, offset[0], offset[1])
+    try:
+        yield
+    finally:
+        _view = old
+
+
+def view_scale():
+    return _view[0]
+
+
+def px(point):
+    """A layout point in pixels."""
+    k, left, top = _view
+    return round(left + point[0] * k), round(top + point[1] * k)
+
+
+def from_px(point):
+    """A pixel point in layout units."""
+    k, left, top = _view
+    if k == 1:
+        return point[0] - left, point[1] - top
+    return (point[0] - left) / k, (point[1] - top) / k
+
+
+def px_len(length):
+    """A layout length in pixels (at least 1 if length isn't 0)."""
+    if not length:
+        return 0
+    return max(1, round(length * _view[0]))
+
+
+def px_rect(rect):
+    """A layout rect in pixels: its edges are rounded, so rects that touch still touch."""
+    if isinstance(rect, pygame.Rect):
+        x, y, w, h = rect.x, rect.y, rect.width, rect.height
+    else:
+        x, y, w, h = rect
+    left, top = px((x, y))
+    right, bottom = px((x + w, y + h))
+    return pygame.Rect(left, top, right - left, bottom - top)
+
+
+def layout_rect(rect):
+    """A pixel rect in layout units."""
+    k = _view[0]
+    x, y = from_px(rect.topleft)
+    return pygame.Rect(round(x), round(y), round(rect.width / k), round(rect.height / k))
+
+
+class _Gfx:
+    """pygame.draw's shapes with layout-unit points, sizes and widths."""
+
+    @staticmethod
+    def rect(surface, colour, rect, width=0, border_radius=0):
+        return pygame.draw.rect(surface, colour, px_rect(rect), px_len(width),
+                                border_radius=px_len(border_radius) if border_radius else 0)
+
+    @staticmethod
+    def circle(surface, colour, centre, radius, width=0):
+        return pygame.draw.circle(surface, colour, px(centre), max(1, px_len(radius)), px_len(width))
+
+    @staticmethod
+    def polygon(surface, colour, points, width=0):
+        return pygame.draw.polygon(surface, colour, [px(p) for p in points], px_len(width))
+
+    @staticmethod
+    def line(surface, colour, start, end, width=1):
+        return pygame.draw.line(surface, colour, px(start), px(end), px_len(width))
+
+    @staticmethod
+    def lines(surface, colour, closed, points, width=1):
+        return pygame.draw.lines(surface, colour, closed, [px(p) for p in points], px_len(width))
+
+
+gfx = _Gfx()
+
+
+def blit(screen, surface, pos, anchor="topleft"):
+    """Draw a surface (in pixels, e.g. rendered text) with its anchor at a
+    layout point. Returns where it went, in layout units."""
+    rect = surface.get_rect(**{anchor: px(pos)})
+    screen.blit(surface, rect)
+    return layout_rect(rect)
+
+
+def set_clip(screen, rect):
+    """Clip drawing to a layout rect (None for no clip)."""
+    screen.set_clip(px_rect(rect) if rect is not None else None)
+
 
 # ui.TEXT_COLOUR etc. read the current config colour (so dark mode applies)
 _COLOUR_NAMES = {"TEXT_COLOUR": "TEXT_COLOUR", "FAINT_TEXT_COLOUR": "FAINT_TEXT_COLOUR",
@@ -32,21 +144,44 @@ def __getattr__(name):
 _fonts = {}
 
 
+class LayoutFont:
+    """A font made at the view's real size: render() gives pixels (draw it
+    with blit), the measurements are in layout units."""
+
+    def __init__(self, size, bold, scale):
+        self.scale = scale
+        self.pixels = pygame.font.SysFont(config.FONT_NAME, max(1, round(size * scale)), bold=bold)
+
+    def render(self, *args):
+        return self.pixels.render(*args)
+
+    def size(self, string):
+        w, h = self.pixels.size(string)
+        return round(w / self.scale), round(h / self.scale)
+
+    def get_height(self):
+        return round(self.pixels.get_height() / self.scale)
+
+    def get_linesize(self):
+        return round(self.pixels.get_linesize() / self.scale)
+
+    def __getattr__(self, name):
+        return getattr(self.pixels, name)
+
+
 def font(size=None, bold=False):
-    """Cached font: default size is config.BUTTON_FONT_SIZE."""
+    """Cached font (see LayoutFont): default size is config.BUTTON_FONT_SIZE."""
     size = size or config.BUTTON_FONT_SIZE
-    key = (size, bold)
+    key = (size, bold, _view[0])
     if key not in _fonts:
-        _fonts[key] = pygame.font.SysFont(config.FONT_NAME, size, bold=bold)
+        _fonts[key] = LayoutFont(size, bold, _view[0])
     return _fonts[key]
 
 
 def text(screen, string, pos, size=None, colour=None, anchor="topleft", bold=False):
     """Draw a line of text (default colour config.TEXT_COLOUR); returns its rect."""
     surface = font(size, bold).render(string, True, colour or config.TEXT_COLOUR)
-    rect = surface.get_rect(**{anchor: pos})
-    screen.blit(surface, rect)
-    return rect
+    return blit(screen, surface, pos, anchor)
 
 
 def wrapped(screen, string, rect, size=None, colour=None):
@@ -61,7 +196,7 @@ def wrapped(screen, string, rect, size=None, colour=None):
             if f.size(trial)[0] > rect.width and line:
                 if y + f.get_linesize() > rect.bottom:
                     return
-                screen.blit(f.render(line, True, colour), (rect.left, y))
+                blit(screen, f.render(line, True, colour), (rect.left, y))
                 y += f.get_linesize()
                 line = word
             else:
@@ -69,19 +204,20 @@ def wrapped(screen, string, rect, size=None, colour=None):
         if line:
             if y + f.get_linesize() > rect.bottom:
                 return
-            screen.blit(f.render(line, True, colour), (rect.left, y))
+            blit(screen, f.render(line, True, colour), (rect.left, y))
             y += f.get_linesize()
 
 
 def draw_box(screen, rect, label, fill, text_colour, size=None):
-    pygame.draw.rect(screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+    gfx.rect(screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+    rect = pygame.Rect(rect)
     f = font(size)
     # Shrink the label if it's too wide
     while f.size(label)[0] > rect.width - 2 * config.BUTTON_PADDING and f.get_height() > 10:
         size = (size or config.BUTTON_FONT_SIZE) - 1
         f = font(size)
     surface = f.render(label, True, text_colour)
-    screen.blit(surface, surface.get_rect(center=rect.center))
+    screen.blit(surface, surface.get_rect(center=px_rect(rect).center))
 
 
 def tag_pill_width(tag, size=12):
@@ -97,11 +233,14 @@ def draw_tag_pill(screen, rect, tag, size=12, faded=False, outline=False):
     fill = config.TAG_COLOURS.get(tag, config.MID_GREY)
     if faded:
         fill = tuple((c + g) // 2 for c, g in zip(fill, config.BUTTON_DISABLED_COLOUR))
-    pygame.draw.rect(screen, fill, rect, border_radius=rect.height // 2)
+    rect = pygame.Rect(rect)
+    pixels = px_rect(rect)
+    pygame.draw.rect(screen, fill, pixels, border_radius=pixels.height // 2)
     if outline:
-        pygame.draw.rect(screen, config.TEXT_COLOUR, rect, 2, border_radius=rect.height // 2)
-    surface = font(size).render(tag, True, config.TAG_TEXT_COLOUR)
-    screen.blit(surface, surface.get_rect(center=rect.center))
+        pygame.draw.rect(screen, config.TEXT_COLOUR, pixels, px_len(2), border_radius=pixels.height // 2)
+    if tag:
+        surface = font(size).render(tag, True, config.TAG_TEXT_COLOUR)
+        screen.blit(surface, surface.get_rect(center=pixels.center))
 
 
 def draw_tag_pills(screen, tags, pos, size=12, gap=4, anchor="midleft", faded=False):
@@ -281,8 +420,8 @@ class TextBox:
             self.on_submit(self.draft)
 
     def draw(self, screen):
-        pygame.draw.rect(screen, config.INPUT_COLOUR, self.rect, border_radius=4)
-        pygame.draw.rect(screen, config.BUTTON_ACTIVE_COLOUR if self.editing else config.MID_GREY,
-                         self.rect, 2, border_radius=4)
+        gfx.rect(screen, config.INPUT_COLOUR, self.rect, border_radius=4)
+        gfx.rect(screen, config.BUTTON_ACTIVE_COLOUR if self.editing else config.MID_GREY,
+                 self.rect, 2, border_radius=4)
         shown = self.draft + "|" if self.editing else self.get()
         text(screen, shown, (self.rect.left + 8, self.rect.centery), anchor="midleft")

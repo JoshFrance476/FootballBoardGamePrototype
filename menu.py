@@ -3,7 +3,8 @@ pause menu. main.App keeps a stack of them; the top one gets the input.
 
 The editors change the config module directly (see settings.py), so a match
 started afterwards uses the new values. Save to config.py makes them
-permanent; Revert to config.py throws them away.
+permanent; Reload from config.py throws them away. The Actions editor's
+changes are saved to config.py straight away.
 """
 import contextlib
 import io
@@ -25,6 +26,8 @@ from board import Board, shift_top
 from game import Game
 from hex_math import (RIGHT, LEFT, SQRT3, flipped, hex_corners, hex_to_pixel, neighbours,
                       offset_for_facing, pixel_to_hex, point_in_hex)
+import render as render_module
+import sprites
 from render import (FULL_TIME_CHOICES, action_at_pixel, end_turn_button, full_time_button_at_pixel,
                     pitch_area, tile_at_pixel, tile_centre, hex_size)
 
@@ -75,8 +78,20 @@ class Confirm:
         self.button.draw(screen)
 
 
+def shade_screen(screen):
+    """Dim everything drawn on screen so far (under a box drawn over it)."""
+    shade = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+    shade.fill(config.FULL_TIME_SHADE)
+    screen.blit(shade, (0, 0))
+
+
 class Screen:
+    """A page of the game. Laid out for config.SCREEN_SIZE (800 x 600) and
+    enlarged to fill the canvas by main.App, unless native (drawn on the
+    canvas at full size: the match). A screen drawn over another one has
+    `under` (that screen) and draw_panel(screen) (just itself)."""
     title = ""
+    native = False
 
     def __init__(self, app):
         self.app = app
@@ -172,9 +187,56 @@ class MainMenu(Screen):
 
 # --- Quick play ---
 
+class ShirtLabel:
+    """A row's label, on the left of its rect."""
+
+    def __init__(self, rect, label):
+        self.rect = pygame.Rect(rect)
+        self.label = label
+
+    def handle(self, event):
+        return False
+
+    def draw(self, screen):
+        ui.text(screen, self.label, (self.rect.left, self.rect.centery), anchor="midleft")
+
+
+class ShirtPreview:
+    """A team's shirt on show: its picture (facing the team's way, at a whole
+    scale so the pixels stay sharp) and its name. Not clickable."""
+
+    def __init__(self, rect, team):
+        self.rect = pygame.Rect(rect)
+        self.team = team
+
+    def handle(self, event):
+        return False
+
+    def draw(self, screen):
+        ui.gfx.rect(screen, config.INPUT_COLOUR, self.rect, border_radius=4)
+        shirts = sprites.shirt_names()
+        if not shirts:
+            ui.text(screen, "No shirts in assets/players/shirts", self.rect.center, size=14,
+                    colour=ui.FAINT_TEXT_COLOUR, anchor="center")
+            return
+        name = render_module.shirt_name(self.team)
+        box = ui.px_rect(self.rect.inflate(-6, -6))
+        picture = sprites.player(name, None, factor=1)
+        scale = max(1, box.height // picture.image.get_height())
+        picture = sprites.player(name, config.TEAM_FACING[self.team], factor=scale)
+        width, height = picture.image.get_size()
+        left = box.left + 4
+        top = box.centery - height // 2
+        picture.draw(screen, (left + picture.pivot[0], top + picture.pivot[1]))
+        text_left = ui.from_px((left + width + 8, 0))[0]
+        ui.text(screen, fit(name, self.rect.right - 8 - text_left, 18), (text_left, self.rect.centery),
+                size=18, anchor="midleft")
+
+
 class QuickPlayScreen(Screen):
     """A one-off match with the current settings: Play, who plays each team,
-    and the formation (each player's starting tile and actions)."""
+    each team's shirt, and the formation (each player's starting tile and
+    actions)."""
     title = "Quick play"
 
     def __init__(self, app):
@@ -193,16 +255,38 @@ class QuickPlayScreen(Screen):
                              lambda: config.CONTROLLERS[team],
                              lambda v: self.set_controller(team, v))
 
+        def shirt(team, top):
+            left = (WIDTH - 520) // 2
+            more = lambda: len(sprites.shirt_names()) > 1
+            return [
+                ShirtLabel((left, top, 180, 46), f"{config.TEAM_NAMES[team]} shirt"),
+                ui.Button((left + 190, top + 3, 40, 40), "<", lambda: self.next_shirt(team, -1), enabled=more),
+                ShirtPreview((left + 236, top, 238, 46), team),
+                ui.Button((left + 480, top + 3, 40, 40), ">", lambda: self.next_shirt(team, 1), enabled=more),
+            ]
+
         self.widgets = [
             ui.Button(row(0), "Play", self.play, enabled=lambda: self.error is None),
             ui.Button(row(1), "Formation", lambda: app.push(FormationScreen(app))),
             controller(config.HOME, 3),
             controller(config.AWAY, 4),
-            ui.Button(row(6), "Back", self.back),
+            *shirt(config.HOME, 344),
+            *shirt(config.AWAY, 396),
+            ui.Button((x, 460, w, h), "Back", self.back),
         ]
 
     def set_controller(self, team, value):
         config.CONTROLLERS[team] = value
+        settings.changed()
+
+    def next_shirt(self, team, step):
+        """The next (step 1) or previous (-1) shirt in assets/players/shirts for a team."""
+        shirts = sprites.shirt_names()
+        if not shirts:
+            return
+        current = render_module.shirt_name(team)
+        index = shirts.index(current) if current in shirts else 0
+        config.TEAM_SHIRTS[team] = shirts[(index + step) % len(shirts)]
         settings.changed()
 
     def play(self):
@@ -215,7 +299,7 @@ class QuickPlayScreen(Screen):
         super().draw(screen)
         if self.error:
             ui.wrapped(screen, "Can't play yet: " + self.error,
-                       pygame.Rect(40, 450, WIDTH - 80, HEIGHT - 460), colour=ui.ERROR_COLOUR)
+                       pygame.Rect(40, 510, WIDTH - 80, HEIGHT - 515), colour=ui.ERROR_COLOUR)
 
 
 # --- Campaign ---
@@ -338,9 +422,11 @@ class RulesScreen(Screen):
 
         widgets = [
             ui.Stepper((left_x, 92, left_w, h), "Pitch width (tiles)", lambda: config.BOARD_COLS,
-                       lambda v: settings.resize_pitch(v, config.BOARD_ROWS), 2, 7, 25),
+                       lambda v: settings.resize_pitch(v, config.BOARD_ROWS), 2, 7, 25,
+                       enabled=pitch_unlocked),
             ui.Stepper((left_x, 126, left_w, h), "Pitch height (tiles)", lambda: config.BOARD_ROWS,
-                       lambda v: settings.resize_pitch(config.BOARD_COLS, v), 2, 5, 17),
+                       lambda v: settings.resize_pitch(config.BOARD_COLS, v), 2, 5, 17,
+                       enabled=pitch_unlocked),
             ui.Stepper((left_x, 160, left_w, h), "Keeper's box radius", lambda: config.KEEPER_BOX_RADIUS,
                        self.set_box_radius, 1, 0, 4),
             chance_stepper((left_x, 200, left_w, h), "Tackle from the front", config.TACKLE_CHANCE, "front"),
@@ -378,7 +464,8 @@ class RulesScreen(Screen):
                       enabled=lambda: len(config.SHOT_CHANCE) > 1),
             ui.Choice((right_x, 508, right_w, h), "Shifted rows",
                       [("top", "Top row"), ("second", "Second row")],
-                      lambda: config.SHIFTED_ROWS, settings.set_shifted_rows, option_width=100),
+                      lambda: config.SHIFTED_ROWS, settings.set_shifted_rows, option_width=100,
+                      enabled=pitch_unlocked),
             ui.Button((WIDTH - 140, HEIGHT - 50, 120, 40), "Back", self.back),
         ]
         self.widgets = widgets
@@ -423,9 +510,18 @@ class RulesScreen(Screen):
         ui.text(screen, "Keeper save chance (shots on target)", (30, 376), bold=True)
         ui.text(screen, "Extra actions for a first possession", (430, 100), bold=True)
         ui.text(screen, "Shot on target, by distance from goal", (430, 250), bold=True)
-        ui.text(screen, "Changing the pitch size stretches the starting positions to fit: "
-                        "check them on the Formation page.", (WIDTH // 2, 62), size=15,
-                colour=ui.FAINT_TEXT_COLOUR, anchor="midtop")
+        if pitch_unlocked():
+            hint = ("Changing the pitch size stretches the starting positions to fit: "
+                    "check them on the Formation page.")
+        else:
+            hint = "Pitch size and shifted rows are set by the pitch art (USE_SPRITES in config.py)."
+        ui.text(screen, hint, (WIDTH // 2, 62), size=15, colour=ui.FAINT_TEXT_COLOUR, anchor="midtop")
+
+
+def pitch_unlocked():
+    """The pitch size and shifted rows can be changed: not while the pitch is
+    drawn with art made for one size (config.USE_SPRITES)."""
+    return not getattr(config, "USE_SPRITES", False)
 
 
 # --- Formation ---
@@ -436,8 +532,9 @@ class FormationScreen(Screen):
     Hovering an action shows on the pitch where it can take the player and
     the ball from where they stand. Click a slot to pick an action for it.
     The panel is on the left, with the pitch shrunk to fit beside it. A
-    player (or the ball) only moves if it's actually dragged, so clicking
-    one never moves it even though the pitch shifts as the panel opens."""
+    player (or the ball) only moves if it's actually dragged. Pressing on a
+    player only selects them when the mouse is let go, so the pitch doesn't
+    move under a drag that starts with the panel closed."""
 
     PANEL_W = 280
     PITCH_WITH_PANEL = pygame.Rect(296, 28, 496, 512)
@@ -459,6 +556,7 @@ class FormationScreen(Screen):
         self.selected = None        # (team, entry)
         self.dragging = None        # "player" or "ball"
         self.drag_from = None
+        self.drag_who = None        # (team, entry) of the player being dragged
         self.mouse = (0, 0)
         self.press_at = (0, 0)      # where the mouse went down on the pitch
         self.placing_ball = False
@@ -913,7 +1011,7 @@ class FormationScreen(Screen):
             math.dist(self.press_at, self.mouse) > self.DRAG_DISTANCE
 
     def handle(self, event):
-        with pitch_area(self.pitch_rect()):
+        with pitch_area(self.pitch_rect()), render_module.sprite_drawing():
             return self.handle_event(event)
 
     def handle_event(self, event):
@@ -939,8 +1037,10 @@ class FormationScreen(Screen):
             self.press_at = event.pos
             found = self.own_player_at(tile.coord)
             if found is not None:
-                self.select(found)
-                self.dragging, self.drag_from = "player", tile.coord
+                if self.selected is not None:
+                    self.select(found)          # the panel's open: the pitch stays put
+                # (otherwise they're selected when the mouse is let go: see below)
+                self.dragging, self.drag_from, self.drag_who = "player", tile.coord, found
             elif tile.coord == config.INITIAL_BALL and self.both_teams():
                 self.dragging, self.drag_from = "ball", tile.coord
             else:
@@ -952,6 +1052,8 @@ class FormationScreen(Screen):
                 tile = None                 # dropped on the panel: stays where it was
             if math.dist(self.press_at, event.pos) <= self.DRAG_DISTANCE:
                 tile = None                 # a click, not a drag (the pitch may have shifted)
+            if self.dragging == "player":
+                self.select(self.drag_who)  # a click or a drop: their panel opens (now the pitch can move)
             if tile is not None and tile.coord != self.drag_from:
                 hidden_there = settings.player_at(tile.coord) is not None and \
                     self.own_player_at(tile.coord) is None
@@ -960,15 +1062,15 @@ class FormationScreen(Screen):
                     settings.changed()
                 elif hidden_there:          # a player of a team not shown here starts there
                     self.note = "That tile is taken: an opponent starts there"
-                elif not self.allowed_tile(self.team, tile.coord):
+                elif not self.allowed_tile(self.drag_who[0], tile.coord):
                     self.note = "Players have to start in your own half, short of the halfway line"
                 else:
                     other = settings.player_at(tile.coord)
                     if other is not None:   # swap places
                         other[1]["position"] = self.drag_from
-                    self.entry["position"] = tile.coord
+                    self.drag_who[1]["position"] = tile.coord
                     settings.changed()
-            self.dragging = None
+            self.dragging, self.drag_who = None, None
             return True
         return False
 
@@ -1028,7 +1130,7 @@ class FormationScreen(Screen):
     # Drawing
 
     def draw(self, screen):
-        with pitch_area(self.pitch_rect()):
+        with pitch_area(self.pitch_rect()), render_module.sprite_drawing():
             self.draw_screen(screen)
 
     def draw_screen(self, screen):
@@ -1037,20 +1139,15 @@ class FormationScreen(Screen):
         board = self.board()
         moved = self.drag_moved()
         hidden = self.drag_from if self.dragging == "player" and moved else None
-        for tile in board:
-            border = None
-            if self.selected is not None and tile.coord == self.entry["position"]:
-                border = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
-            if tile.coord == hidden:
-                player, tile.player = tile.player, None
-                renderer.draw_tile(tile, border, board)
-                tile.player = player
-            else:
-                renderer.draw_tile(tile, border, board)
-        if self.own_half_only():
-            self.draw_halfway(screen, board)
+        borders = {}
+        if self.selected is not None:
+            borders[tuple(self.entry["position"])] = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
+        ball = None
         if not (self.dragging == "ball" and moved) and self.both_teams():
-            renderer.draw_ball(config.INITIAL_BALL)
+            ball = tuple(config.INITIAL_BALL)
+        shaded = self.out_of_half(board) if self.own_half_only() else ()
+        renderer.draw_board(board, borders, hidden=hidden, ball=ball,
+                            shaded=shaded, shade=config.OUT_OF_HALF_SHADE)
         hovered = self.hovered_action() if self.dragging is None else None
         off_pitch = False
         if hovered is not None:
@@ -1061,12 +1158,11 @@ class FormationScreen(Screen):
                          and not shape["players"] and not shape["balls"])
         # What's being dragged follows the mouse
         if self.dragging == "player" and moved:
-            colour = config.KEEPER_COLOURS[self.team] if self.keeper() else config.TEAM_COLOURS[self.team]
-            pygame.draw.polygon(screen, colour, hex_corners(self.mouse, hex_size()))
-            renderer.draw_facing(self.mouse, self.facing())
+            team, entry = self.drag_who
+            renderer.draw_player_at(self.mouse, team, entry.get("role") == "goalkeeper",
+                                    entry.get("facing", config.TEAM_FACING[team]), entry.get("look"))
         elif self.dragging == "ball" and moved:
-            pygame.draw.circle(screen, config.BALL_COLOUR, self.mouse, 8)
-            pygame.draw.circle(screen, config.BLACK, self.mouse, 8, 1)
+            renderer.draw_ball_at(self.mouse)
 
         counts = "    ".join(f"{config.TEAM_NAMES[t]}: {len(e)}" for t, e in config.INITIAL_SETUP.items()
                                if t in self.teams)
@@ -1098,21 +1194,16 @@ class FormationScreen(Screen):
         for widget in self.widgets:
             widget.draw(screen)
 
-    def draw_halfway(self, screen, board):
-        """Shade the tiles players can't start on (on or past the halfway line)."""
+    def out_of_half(self, board):
+        """The tiles players can't start on (on or past the halfway line): shaded."""
         team = self.teams[0]
-        shade = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
-        for tile in board:
-            if not settings.in_own_half(team, tile.coord):
-                pygame.draw.polygon(shade, config.OUT_OF_HALF_SHADE,
-                                    hex_corners(tile_centre(*tile.coord), hex_size()))
-        screen.blit(shade, (0, 0))
+        return [tile.coord for tile in board if not settings.in_own_half(team, tile.coord)]
 
     def draw_panel(self, screen):
         x = self.panel.left
         back = self.panel.inflate(12, 8)
-        pygame.draw.rect(screen, config.BACKGROUND_COLOUR, back, border_radius=8)
-        pygame.draw.rect(screen, config.MID_GREY, back, 1, border_radius=8)
+        ui.gfx.rect(screen, config.BACKGROUND_COLOUR, back, border_radius=8)
+        ui.gfx.rect(screen, config.MID_GREY, back, 1, border_radius=8)
         who = "keeper" if self.keeper() else "player"
         ui.text(screen, f"{config.TEAM_NAMES[self.team]} {who}", (x, self.panel.top + 2), size=16, bold=True)
         if self.picking is None and not self.presets_open:      # beside the number box
@@ -1138,14 +1229,14 @@ class FormationScreen(Screen):
             if i < len(slots) and i != dragging:
                 draw_action_row(screen, rect, slots[i], config.BUTTON_COLOUR, config.BUTTON_TEXT_COLOUR)
             else:
-                pygame.draw.rect(screen, config.STRIPE_COLOUR, rect, border_radius=6)
-                pygame.draw.rect(screen, config.MID_GREY, rect, 1, border_radius=6)
+                ui.gfx.rect(screen, config.STRIPE_COLOUR, rect, border_radius=6)
+                ui.gfx.rect(screen, config.MID_GREY, rect, 1, border_radius=6)
                 if i == len(slots) or (dragging is not None and i == dragging):
                     ui.text(screen, "+ choose an action" if i == len(slots) else "",
                             (rect.left + 10, rect.centery), size=13, colour=ui.FAINT_TEXT_COLOUR,
                             anchor="midleft")
             if dragging is not None and self.slot_at(self.mouse) == i:
-                pygame.draw.rect(screen, config.SELECTED_COLOUR, rect, 3, border_radius=6)
+                ui.gfx.rect(screen, config.SELECTED_COLOUR, rect, 3, border_radius=6)
         if dragging is not None:
             rect = pygame.Rect(0, 0, self.panel.width - 40, 24)
             rect.center = self.mouse
@@ -1160,7 +1251,7 @@ class FormationScreen(Screen):
                        pygame.Rect(x, self.PRESET_TOP + 4, self.panel.width, 60), size=14,
                        colour=ui.FAINT_TEXT_COLOUR)
         clip = screen.get_clip()
-        screen.set_clip(self.preset_list.rect)
+        ui.set_clip(screen, self.preset_list.rect)
         width = self.preset_list.bar.left - 4 - x
         for index, (name, names) in enumerate(presets.items()):
             top = self.preset_list.row_top(index)
@@ -1168,9 +1259,9 @@ class FormationScreen(Screen):
                 continue
             row = pygame.Rect(x, top, width, self.PRESET_ROW - 4)
             hovered = row.collidepoint(self.mouse) and self.preset_row_at(self.mouse)[1] is None
-            pygame.draw.rect(screen, config.STRIPE_COLOUR, row, border_radius=6)
+            ui.gfx.rect(screen, config.STRIPE_COLOUR, row, border_radius=6)
             if hovered:
-                pygame.draw.rect(screen, config.SELECTED_COLOUR, row, 2, border_radius=6)
+                ui.gfx.rect(screen, config.SELECTED_COLOUR, row, 2, border_radius=6)
             buttons = self.preset_button_rects(top)
             room = min(r.left for r in buttons.values()) - x - 14
             ui.text(screen, fit(name, room, 15, True), (x + 8, top + 6), size=15, bold=True)
@@ -1197,7 +1288,7 @@ class FormationScreen(Screen):
             ui.draw_tag_pill(screen, rect, tag, self.FILTER_SIZE, faded=bool(self.filter) and not on,
                              outline=on)
         clip = screen.get_clip()
-        screen.set_clip(self.list.rect)
+        ui.set_clip(screen, self.list.rect)
         slots = self.slots()
         for name, rect in self.row_rects().items():
             elsewhere = name in slots and slots.index(name) != self.picking
@@ -1207,7 +1298,7 @@ class FormationScreen(Screen):
                 colours = ui.colours(enabled=not elsewhere)
             draw_action_row(screen, rect, name, *colours, faded=elsewhere)
             if rect.collidepoint(self.mouse):
-                pygame.draw.rect(screen, config.SELECTED_COLOUR, rect, 2, border_radius=6)
+                ui.gfx.rect(screen, config.SELECTED_COLOUR, rect, 2, border_radius=6)
         screen.set_clip(clip)
         self.list.draw_bar(screen)
         if not self.shown():
@@ -1277,7 +1368,7 @@ def describe_shape(name):
 
 def draw_action_row(screen, rect, name, fill, text_colour, faded=False):
     """An action as a box: its name on the left and its tags on the right."""
-    pygame.draw.rect(screen, fill, rect, border_radius=config.BUTTON_RADIUS)
+    ui.gfx.rect(screen, fill, rect, border_radius=config.BUTTON_RADIUS)
     tags = actions_module.action_tags(name)
     size = 12 if rect.height >= 24 else 10
     pills = ui.tag_pills_width(tags, size)
@@ -1636,6 +1727,8 @@ class ActionsScreen(Screen):
     def draw(self, screen):
         screen.fill(config.BACKGROUND_COLOUR)
         ui.text(screen, "Actions", (10, 12), 30, bold=True)
+        ui.text(screen, "Changes save to config.py automatically", (130, 24), size=13,
+                colour=ui.FAINT_TEXT_COLOUR)
 
         # The tag filter and the list
         for i, tag in enumerate(actions_module.TAGS):
@@ -1644,7 +1737,7 @@ class ActionsScreen(Screen):
                              outline=on)
         self.scroll = min(self.scroll, self.max_scroll())   # the list may have got shorter
         clip = screen.get_clip()
-        screen.set_clip(self.LIST_RECT)
+        ui.set_clip(screen, self.LIST_RECT)
         for name, rect in self.item_rects():
             ui.draw_box(screen, rect, name, *ui.colours(True, name == self.selected))
         screen.set_clip(clip)
@@ -1681,16 +1774,16 @@ class ActionsScreen(Screen):
             offset = (coord[0] - here[0], coord[1] - here[1])
             fill = config.TEAM_COLOURS[config.HOME] if coord == here else \
                 renderer.tile_fill_colour(board.get(coord), board)
-            pygame.draw.polygon(screen, fill, hex_corners(centre, size))
+            ui.gfx.polygon(screen, fill, hex_corners(centre, size))
             if offset in selves:
-                pygame.draw.polygon(screen, config.YELLOW, hex_corners(centre, size - 2),
+                ui.gfx.polygon(screen, config.YELLOW, hex_corners(centre, size - 2),
                                     max(2, round(size / 5)))
             if offset in balls or (with_player and offset in selves):
-                pygame.draw.circle(screen, config.BALL_COLOUR, centre, max(3, round(size / 3.2)))
+                ui.gfx.circle(screen, config.BALL_COLOUR, centre, max(3, round(size / 3.2)))
         # The player, facing right
         cx, cy = hex_to_pixel(*here, size, self.GRID_GAP, origin)
         k = size / 12
-        pygame.draw.polygon(screen, config.WHITE, [(cx + 8 * k, cy), (cx + 3 * k, cy - 4 * k),
+        ui.gfx.polygon(screen, config.WHITE, [(cx + 8 * k, cy), (cx + 3 * k, cy - 4 * k),
                                                    (cx + 3 * k, cy + 4 * k)])
 
         off_pitch = sum(1 for o in set(map(tuple, selves)) | set(map(tuple, balls))
@@ -1705,6 +1798,21 @@ class ActionsScreen(Screen):
                       "from here: right-click a tile to move the player. ") + legend
         ui.wrapped(screen, legend, pygame.Rect(480, y, 310, HEIGHT - y - 6), size=14,
                    colour=ui.FAINT_TEXT_COLOUR)
+
+    def update(self):
+        """Save changes to the actions straight away (not while a name is being typed)."""
+        if any(isinstance(w, ui.TextBox) and w.editing for w in self.widgets):
+            return
+        try:
+            written = settings.autosave_actions()
+        except Exception as exc:     # keep the edits in memory if saving goes wrong
+            self.message = f"Couldn't save the actions to config.py: {exc}"
+            return
+        extra = [n for n in written if n not in settings.ACTION_SETTINGS]
+        if extra:
+            what = {"INITIAL_SETUP": "the formation", "ACTION_PRESETS": "the presets"}
+            self.message = ("Also saved " + " and ".join(what[n] for n in extra) +
+                            ", which used the old action names.")
 
     def draw_messages(self, screen, area):
         error, notes = check_config()
@@ -1823,12 +1931,17 @@ class NewActionScreen(Screen):
         tags = ", ".join(actions_module.auto_tags(action))
         return "It " + ", ".join(parts) + f".  Tags: {tags}"
 
+    @property
+    def under(self):
+        return self.editor
+
     def draw(self, screen):
         self.editor.draw(screen)
-        shade = pygame.Surface(config.SCREEN_SIZE, pygame.SRCALPHA)
-        shade.fill(config.FULL_TIME_SHADE)
-        screen.blit(shade, (0, 0))
-        pygame.draw.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
+        shade_screen(screen)
+        self.draw_panel(screen)
+
+    def draw_panel(self, screen):
+        ui.gfx.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
                          border_radius=config.BUTTON_RADIUS * 2)
         left, top = self.panel.left + 24, self.panel.top
         ui.text(screen, "New action", (left, top + 16), bold=True)
@@ -1852,10 +1965,21 @@ class NewActionScreen(Screen):
 # --- The match ---
 
 class GameScreen(Screen):
+    """The match, drawn on the canvas at full size (render.match_view): the
+    sizes and positions here are for 800 x 600, made bigger with render.u."""
+    native = True
     leave_label = "Quick play menu"     # the pause menu's button for leaving the match
     ranked_name = None              # the ranked opponent, for the replay
-    # The discreet developer button for adding a timestamp mid-match
-    MARK_RECT = pygame.Rect(8, 24, 92, 18)
+
+    @staticmethod
+    def u(pixels):
+        """A size laid out for 800 x 600, at the match's size (see render.match_scales)."""
+        return round(pixels * render_module.match_scales()[1])
+
+    def mark_rect(self):
+        """The discreet developer button for adding a timestamp mid-match."""
+        u = self.u
+        return pygame.Rect(u(8), u(24), u(92), u(18))
 
     def __init__(self, app):
         super().__init__(app)
@@ -1887,9 +2011,10 @@ class GameScreen(Screen):
     HISTORY_PLAY_SPEED = 2.0            # moves a second when playing forward
 
     def history_rects(self):
+        u = self.u
         rects, x = {}, 8
         for name, _, width in self.HISTORY_BUTTONS:
-            rects[name] = pygame.Rect(x, 46, width, 22)
+            rects[name] = pygame.Rect(u(x), u(46), u(width), u(22))
             x += width + 4
         return rects
 
@@ -1964,20 +2089,22 @@ class GameScreen(Screen):
                 label = "Pause" if self.history_playing else "Play"
             active = (name == "play" and self.history_playing)
             ui.draw_box(screen, rects[name], label,
-                        *ui.colours(self.history_enabled(name), active), size=13)
+                        *ui.colours(self.history_enabled(name), active), size=self.u(13))
 
     def draw_history(self, screen):
         """The match as it was at the frame looked back at."""
         screen.fill(config.BACKGROUND_COLOUR)
         draw_frame(self.app.renderer, self.match_record, self.history)
+        u = self.u
         x, y = config.UI_POSITION
         where = replay_module.position_text(self.match_record, self.history)
-        ui.text(screen, f"Looking back: {where}", (x, y), size=22, bold=True)
-        ui.text(screen, fit(replay_module.describe_move(self.match_record, self.history), WIDTH - 2 * x, 16),
-                (x, y + 30), size=16)
+        ui.text(screen, f"Looking back: {where}", (x, y), size=u(22), bold=True)
+        ui.text(screen, fit(replay_module.describe_move(self.match_record, self.history),
+                            config.SCREEN_SIZE[0] - 2 * x, u(16)),
+                (x, y + u(30)), size=u(16))
         ui.text(screen, "The match is paused. Live (or End) goes back to it.  "
                         "Left/Right: a move   PageUp/PageDown: a turn   Home: kick-off   Space: play",
-                (x, y + 58), size=13, colour=ui.FAINT_TEXT_COLOUR)
+                (x, y + u(58)), size=u(13), colour=ui.FAINT_TEXT_COLOUR)
 
     def controllers(self):
         return dict(self.ai.controllers or config.CONTROLLERS)
@@ -2019,6 +2146,10 @@ class GameScreen(Screen):
         return self.ai.controls(self.game.active_team) and not self.game.over
 
     def handle(self, event):
+        with render_module.match_view():
+            return self.handle_event(event)
+
+    def handle_event(self, event):
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             self.app.push(PauseScreen(self.app, self))
             return True
@@ -2026,7 +2157,7 @@ class GameScreen(Screen):
             return True
         if self.history is not None:            # looking back: only the timestamp works
             if (event.type == pygame.MOUSEBUTTONDOWN and event.button == 1
-                    and self.MARK_RECT.collidepoint(event.pos)):
+                    and self.mark_rect().collidepoint(event.pos)):
                 self.app.push(NoteScreen(self.app, "Timestamp at turn "
                                          f"{replay_module.frame_turn(self.match_record, self.history)}",
                                          "", self.add_timestamp, self))
@@ -2042,7 +2173,7 @@ class GameScreen(Screen):
         if event.type != pygame.MOUSEBUTTONDOWN or event.button != 1:
             return False
         game = self.game
-        if self.MARK_RECT.collidepoint(event.pos):
+        if self.mark_rect().collidepoint(event.pos):
             self.app.push(NoteScreen(self.app, "Timestamp at turn "
                                      f"{game.turn_number}", "", self.add_timestamp, self))
             return True
@@ -2075,13 +2206,18 @@ class GameScreen(Screen):
             self.save_replay()
 
     def draw(self, screen):
+        with render_module.match_view(self.app.renderer, screen):
+            self.draw_match(screen)
+
+    def draw_match(self, screen):
         if self.history is not None:
             self.draw_history(screen)
         else:
             self.app.renderer.draw(self.game, self.ai_turn(), self.ai.highlight,
                                    self.full_time() if self.game.over else None)
         if not self.game.over or self.history is not None:
-            ui.text(screen, "Esc: menu", (10, 6), size=15, colour=ui.FAINT_TEXT_COLOUR)
+            u = self.u
+            ui.text(screen, "Esc: menu", (u(10), u(6)), size=u(15), colour=ui.FAINT_TEXT_COLOUR)
         self.draw_history_bar(screen)
         if not self.game.over and not self.ai_turn() and self.history is None:
             self.app.renderer.draw_route(self.game.hover_route())
@@ -2090,7 +2226,8 @@ class GameScreen(Screen):
         marks = len(self.timestamps) + (len(self.replay_record["timestamps"])
                                         if self.replay_record else 0)
         label = "+ timestamp" + (f" ({marks})" if marks else "")
-        ui.text(screen, label, self.MARK_RECT.topleft, size=14, colour=ui.FAINT_TEXT_COLOUR)
+        ui.text(screen, label, self.mark_rect().topleft, size=self.u(14),
+                colour=ui.FAINT_TEXT_COLOUR)
 
 
 class RankedGameScreen(GameScreen):
@@ -2145,14 +2282,12 @@ def draw_frame(renderer, record, index):
     end = tuple(move["to"]) if move.get("to") else None
     with replay_module.pitch_settings(record):
         game = replay_module.frame_game(record, index)
-        for tile in game.board:
-            border = None
-            if tile.coord == end:
-                border = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
-            elif tile.coord == start:
-                border = (config.STEP_TARGET_COLOUR, config.STEP_TARGET_WIDTH)
-            renderer.draw_tile(tile, border, game.board)
-        renderer.draw_ball(game.board.ball)
+        borders = {}
+        if end is not None:
+            borders[end] = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
+        if start is not None and start != end:
+            borders[start] = (config.STEP_TARGET_COLOUR, config.STEP_TARGET_WIDTH)
+        renderer.draw_board(game.board, borders)
         renderer.draw_score(game)
 
 
@@ -2189,12 +2324,17 @@ class NoteScreen(Screen):
             self.box.editing = True
         return True
 
+    @property
+    def under(self):
+        return self.below
+
     def draw(self, screen):
         self.below.draw(screen)
-        shade = pygame.Surface(config.SCREEN_SIZE, pygame.SRCALPHA)
-        shade.fill(config.FULL_TIME_SHADE)
-        screen.blit(shade, (0, 0))
-        pygame.draw.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
+        shade_screen(screen)
+        self.draw_panel(screen)
+
+    def draw_panel(self, screen):
+        ui.gfx.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
                          border_radius=config.BUTTON_RADIUS * 2)
         ui.text(screen, self.heading, (self.panel.left + 20, self.panel.top + 18), bold=True)
         self.box.draw(screen)
@@ -2268,14 +2408,14 @@ class ScrollList:
             self.scroll_to(share * self.max_scroll())
 
     def draw_bar(self, screen):
-        pygame.draw.rect(screen, config.STRIPE_COLOUR, self.bar, border_radius=6)
+        ui.gfx.rect(screen, config.STRIPE_COLOUR, self.bar, border_radius=6)
         thumb = self.thumb()
         if thumb is not None:
-            pygame.draw.rect(screen, config.MID_GREY, thumb, border_radius=6)
+            ui.gfx.rect(screen, config.MID_GREY, thumb, border_radius=6)
 
 
 def fit(text, width, size=15, bold=False):
-    """text cut short with '...' to fit in width pixels."""
+    """text cut short with '...' to fit in width (layout units)."""
     f = ui.font(size, bold)
     if f.size(text)[0] <= width:
         return text
@@ -2360,7 +2500,7 @@ class ReplayListScreen(Screen):
             message = ("No replays with timestamps yet." if self.only_marked and self.replays
                        else "No replays yet: matches are saved here at full time.")
             ui.text(screen, message, (WIDTH // 2, 200), anchor="midtop", colour=ui.FAINT_TEXT_COLOUR)
-        screen.set_clip(self.list.rect)
+        ui.set_clip(screen, self.list.rect)
         text_width = self.BUTTONS["watch"].left - 40
         for index, (path, record) in enumerate(rows):
             top = self.list.row_top(index)
@@ -2368,7 +2508,7 @@ class ReplayListScreen(Screen):
                 continue
             band = pygame.Rect(self.list.rect.left, top, self.list.bar.left - self.list.rect.left - 4,
                                self.ROW_H - 4)
-            pygame.draw.rect(screen, config.STRIPE_COLOUR, band, border_radius=6)
+            ui.gfx.rect(screen, config.STRIPE_COLOUR, band, border_radius=6)
             x = band.left + 10
             ui.text(screen, fit(replay_module.headline(record), text_width, 16, True), (x, top + 6),
                     size=16, bold=True)
@@ -2432,9 +2572,9 @@ class Slider:
     def draw(self, screen):
         track = self.track()
         ui.text(screen, self.label, (self.rect.left, self.rect.centery), size=15, anchor="midleft")
-        pygame.draw.rect(screen, config.STRIPE_COLOUR, track, border_radius=3)
+        ui.gfx.rect(screen, config.STRIPE_COLOUR, track, border_radius=3)
         x = track.left + track.width * self._share(self.get())
-        pygame.draw.circle(screen, config.BUTTON_COLOUR, (int(x), track.centery), 9)
+        ui.gfx.circle(screen, config.BUTTON_COLOUR, (int(x), track.centery), 9)
         ui.text(screen, self.show(self.get()), (self.rect.right, self.rect.centery), size=15,
                 anchor="midright")
 
@@ -2559,21 +2699,30 @@ class ReplayScreen(Screen):
             self.go(self.index + 1)
             self.next_at = time.perf_counter() + 1 / self.speed
 
+    def pitch_rect(self):
+        """The pitch goes between the score and the seek bar."""
+        top = config.SCORE_Y + 22
+        return pygame.Rect(10, top, WIDTH - 20, self.SEEK.top - 8 - top)
+
     def draw(self, screen):
+        with pitch_area(self.pitch_rect()), render_module.sprite_drawing():
+            self.draw_page(screen)
+
+    def draw_page(self, screen):
         screen.fill(config.BACKGROUND_COLOUR)
         draw_frame(self.app.renderer, self.record, self.index)
         ui.text(screen, fit("Replay - " + replay_module.who_played(self.record), 300, 14), (10, 6),
                 size=14, colour=ui.FAINT_TEXT_COLOUR)
 
         # Seek bar with the timestamps marked on it
-        pygame.draw.rect(screen, config.STRIPE_COLOUR, self.SEEK, border_radius=7)
+        ui.gfx.rect(screen, config.STRIPE_COLOUR, self.SEEK, border_radius=7)
         last = max(1, len(self.frames) - 1)
         filled = self.SEEK.copy()
         filled.width = max(14, int(self.SEEK.width * self.index / last))
-        pygame.draw.rect(screen, config.BUTTON_COLOUR, filled, border_radius=7)
+        ui.gfx.rect(screen, config.BUTTON_COLOUR, filled, border_radius=7)
         for mark in self.record["timestamps"]:
             x = self.SEEK.left + self.SEEK.width * mark["frame"] / last
-            pygame.draw.rect(screen, config.SELECTED_COLOUR, (int(x) - 2, self.SEEK.top - 4, 4,
+            ui.gfx.rect(screen, config.SELECTED_COLOUR, (int(x) - 2, self.SEEK.top - 4, 4,
                                                                 self.SEEK.height + 8))
 
         # Where we are and what happened
@@ -2631,12 +2780,12 @@ class TimestampsScreen(Screen):
 
     def draw(self, screen):
         super().draw(screen)
-        screen.set_clip(self.list.rect)
+        ui.set_clip(screen, self.list.rect)
         for index, mark in enumerate(self.marks):
             top = self.list.row_top(index)
             band = pygame.Rect(self.list.rect.left, top, self.list.bar.left - self.list.rect.left - 4,
                                self.ROW_H - 4)
-            pygame.draw.rect(screen, config.STRIPE_COLOUR, band, border_radius=6)
+            ui.gfx.rect(screen, config.STRIPE_COLOUR, band, border_radius=6)
             ui.text(screen, fit(f"Turn {mark['turn']}:  {mark['note']}", self.BUTTONS["jump"].left - 50),
                     (band.left + 10, band.centery), size=15, anchor="midleft")
             for name, rect in self.BUTTONS.items():
@@ -2668,7 +2817,7 @@ class ReplaySettingsScreen(Screen):
 
     def draw(self, screen):
         super().draw(screen)
-        screen.set_clip(self.list.rect)
+        ui.set_clip(screen, self.list.rect)
         for index, line in enumerate(self.lines):
             top = self.list.row_top(index)
             if self.list.rect.top - self.LINE_H <= top <= self.list.rect.bottom:
@@ -2828,16 +2977,16 @@ class RankingsScreen(Screen):
         header_y = self.TOP - 22
         for key, label in (("place", "#"), ("name", "Team"), ("rating", "Rating")):
             ui.text(screen, label, (self.COLUMNS[key], header_y), size=15, bold=True)
-        screen.set_clip(self.table)
+        ui.set_clip(screen, self.table)
         for index, (place, number, name, rating) in enumerate(self.rows()):
             top = self.table.top + index * self.ROW_H - self.scroll
             if top + self.ROW_H < self.table.top or top > self.table.bottom:
                 continue
             band = pygame.Rect(self.table.left, top, self.bar.left - self.table.left - 4, self.ROW_H)
             if number is None:
-                pygame.draw.rect(screen, config.HIGHLIGHT_ROW_COLOUR, band)
+                ui.gfx.rect(screen, config.HIGHLIGHT_ROW_COLOUR, band)
             elif index % 2:
-                pygame.draw.rect(screen, config.STRIPE_COLOUR, band)
+                ui.gfx.rect(screen, config.STRIPE_COLOUR, band)
             middle = top + self.ROW_H // 2
             you = number is None
             ui.text(screen, f"#{place}", (self.COLUMNS["place"], middle), anchor="midleft", bold=you)
@@ -2849,10 +2998,10 @@ class RankingsScreen(Screen):
                 ui.draw_box(screen, self.CHALLENGE_RECT.move(0, y), "Challenge",
                             *ui.colours(self.can_challenge(number)), size=15)
         screen.set_clip(None)
-        pygame.draw.rect(screen, config.STRIPE_COLOUR, self.bar, border_radius=6)
+        ui.gfx.rect(screen, config.STRIPE_COLOUR, self.bar, border_radius=6)
         thumb = self.thumb()
         if thumb is not None:
-            pygame.draw.rect(screen, config.MID_GREY, thumb, border_radius=6)
+            ui.gfx.rect(screen, config.MID_GREY, thumb, border_radius=6)
 
         if not self.playable:
             line, colour = self.why_not, ui.ERROR_COLOUR
@@ -2901,6 +3050,10 @@ class TeamViewScreen(Screen):
         self.playable, self.why_not = can_play_ranked()
 
     def handle(self, event):
+        with render_module.sprite_drawing():
+            return self.handle_event(event)
+
+    def handle_event(self, event):
         if super().handle(event):
             return True
         if event.type == pygame.MOUSEMOTION:
@@ -2949,15 +3102,18 @@ class TeamViewScreen(Screen):
         return "  |  ".join(parts)
 
     def draw(self, screen):
+        with render_module.sprite_drawing():
+            self.draw_page(screen)
+
+    def draw_page(self, screen):
         screen.fill(config.BACKGROUND_COLOUR)
         renderer = self.app.renderer
-        for tile in self.board:
-            border = None
-            if tile is self.selected:
-                border = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
-            elif tile is self.hovered:
-                border = (config.MOVE_TARGET_COLOUR, config.BORDER_WIDTH)
-            renderer.draw_tile(tile, border, self.board)
+        borders = {}
+        if self.hovered is not None:
+            borders[self.hovered.coord] = (config.MOVE_TARGET_COLOUR, config.BORDER_WIDTH)
+        if self.selected is not None:
+            borders[self.selected.coord] = (config.SELECTED_COLOUR, config.SELECTED_BORDER_WIDTH)
+        renderer.draw_board(self.board, borders, ball=None)
         ui.text(screen, self.heading(), (10, 4), bold=True)
         shown = self.hovered or self.selected
         if shown is not None:
@@ -3115,12 +3271,17 @@ class PauseScreen(Screen):
         self.app.pop()   # this
         self.app.pop()   # the match
 
+    @property
+    def under(self):
+        return self.game_screen
+
     def draw(self, screen):
         self.game_screen.draw(screen)
-        shade = pygame.Surface(config.SCREEN_SIZE, pygame.SRCALPHA)
-        shade.fill(config.FULL_TIME_SHADE)
-        screen.blit(shade, (0, 0))
-        pygame.draw.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
+        shade_screen(screen)
+        self.draw_panel(screen)
+
+    def draw_panel(self, screen):
+        ui.gfx.rect(screen, config.FULL_TIME_PANEL_COLOUR, self.panel,
                          border_radius=config.BUTTON_RADIUS * 2)
         ui.text(screen, "Paused", (WIDTH // 2, self.panel.top + 16), 32, anchor="midtop")
         for widget in self.widgets:

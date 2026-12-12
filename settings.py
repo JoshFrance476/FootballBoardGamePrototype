@@ -17,6 +17,7 @@ from collections import deque
 import actions as actions_module
 import ai
 import config
+import sprites
 import theme
 from board import shift_top
 from hex_math import (RIGHT, hex_distance, hex_to_pixel, neighbours, rectangle_coords, row_is_short,
@@ -26,7 +27,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.p
 
 # Every setting the menu can change, in the order they're written back.
 EDITABLE = [
-    "TURNS_PER_TEAM", "CONTROLLERS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
+    "TURNS_PER_TEAM", "CONTROLLERS", "TEAM_SHIRTS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
     "AI_MOVE_DELAY", "BOARD_COLS", "BOARD_ROWS", "KEEPER_BOX_RADIUS", "TACKLE_CHANCE",
     "START_POSSESSION_ACTIONS", "TACKLE_POSSESSION_ACTIONS", "RECEIVE_POSSESSION_ACTIONS",
     "INTERCEPT_CHANCE", "LOFTED_MISS_CHANCE", "ACTION_SLOTS", "ACTION_PRESETS",
@@ -87,6 +88,26 @@ def assign_numbers():
                     entry["number"] = number
 
 
+def assign_looks():
+    """Give every player a random base, head, features and hair (one of each part
+    that has pictures) if they haven't one, or theirs isn't there any more.
+    These count as unsaved changes until Save to config.py."""
+    for entries in config.INITIAL_SETUP.values():
+        for entry in entries:
+            fill_look(entry)
+
+
+def fill_look(entry):
+    """Pick anything missing from one player's look."""
+    look = dict(entry.get("look") or {})
+    for part, folder in sprites.LOOK_PARTS:
+        choices = sprites.names(folder)
+        if choices and look.get(part) not in choices:
+            look[part] = random.choice(choices)
+    if look:
+        entry["look"] = look
+
+
 def set_number(team, entry, number):
     """Give entry this shirt number; a teammate who had it gets entry's old one."""
     if not valid_number(number):
@@ -102,6 +123,7 @@ def set_number(team, entry, number):
 
 
 assign_numbers()
+assign_looks()
 
 
 def has_unsaved_changes():
@@ -129,6 +151,7 @@ def revert():
     theme.apply(fresh=True)
     _remember_saved()
     assign_numbers()
+    assign_looks()
     changed()
 
 
@@ -267,7 +290,8 @@ def resize_pitch(cols, rows):
 
 
 def mirror_home_to_away():
-    """Make Away's formation a mirror image of Home's (same actions and roles)."""
+    """Make Away's formation a mirror image of Home's (same actions and roles;
+    each Away player gets a random look of their own)."""
     away = []
     for entry in config.INITIAL_SETUP[config.HOME]:
         new = dict(entry)
@@ -277,6 +301,8 @@ def mirror_home_to_away():
         new["position"] = mirror(entry["position"])
         if "facing" in entry:
             new["facing"] = config.LEFT if entry["facing"] == config.RIGHT else config.RIGHT
+        new.pop("look", None)               # not Home's twins: a look of their own
+        fill_look(new)
         away.append(new)
     config.INITIAL_SETUP[config.AWAY] = away
     changed()
@@ -316,6 +342,7 @@ def add_player(team, own_half=False):
     number = free_number(team)
     if number is not None:
         entry["number"] = number
+    fill_look(entry)
     config.INITIAL_SETUP[team].append(entry)
     changed()
     return entry
@@ -700,7 +727,7 @@ def format_setting(name, old_lines):
             return f"{name} = {{}}"
         rows = [wrap_list(f"    {lit(preset)}: ", list(names)) + "," for preset, names in value.items()]
         return "\n".join([f"{name} = {{"] + rows + ["}"])
-    if name in ("CONTROLLERS", "ACTIONS_PER_TURN"):
+    if name in ("CONTROLLERS", "TEAM_SHIRTS", "ACTIONS_PER_TURN"):
         return f"{name} = {{" + ", ".join(f"{team_key(t)}: {lit(c)}"
                                           for t, c in value.items()) + "}"
     if name in ACTION_LISTS:
