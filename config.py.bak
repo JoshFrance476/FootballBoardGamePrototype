@@ -1,5 +1,16 @@
 # --- Settings ---
+# The game is drawn at the window's size (the monitor's, fullscreen), so
+# nothing is stretched. The menus and other screens are laid out for
+# SCREEN_SIZE and enlarged to fit. The match is drawn at full size: the
+# sizes and positions below (UI_POSITION, BUTTON_SIZE, the fonts...) are for
+# SCREEN_SIZE, and the match makes them bigger, keeping UI_POSITION the same
+# distance from the bottom. The pitch art gets the biggest whole-number
+# scale that fits (see SPRITE_SCALE) with the UI at least MATCH_UI_MIN_SCALE;
+# the UI gets the room left, up to MATCH_UI_SCALE (both are for a
+# 1080-pixel-high screen, in proportion on others).
 SCREEN_SIZE = (800, 600)
+MATCH_UI_SCALE = 1.45
+MATCH_UI_MIN_SCALE = 0.8
 HEX_SIZE = 30         # centre-to-corner radius of each drawn hex (smaller if the
                       # pitch wouldn't fit; it's always centred on the screen)
 HEX_GAP = 4           # gap between neighbouring hex edges in pixels (0 = touching)
@@ -24,6 +35,17 @@ BUTTON_MARGIN = 12    # space between the buttons and the screen's edges
 BUTTON_FONT_SIZE = 18 # also used for the score and status message
 BUTTON_RADIUS = 6     # corner rounding
 BUTTON_PADDING = 6    # minimum space between a button's label and its edge
+
+# Sprites: draw the match with the art in the assets folder (see sprites.py).
+# The art is drawn for one pitch, so while this is on the pitch size and
+# shifted rows are fixed to it (Pitch and rules); if they don't match, the
+# coloured hexes are used instead. SPRITE_SCALE: "auto" for the biggest
+# whole-number scale that fits the window, or a number to go no bigger than.
+USE_SPRITES = True
+SPRITE_SCALE = "auto"
+# Draw the hex grid's lines on the pitch art (Settings, or the pause menu)
+SHOW_GRID = True
+SPRITE_GOAL_ALPHA = 110   # how strongly the goal tiles are tinted (0-255)
 
 # Previews shown while choosing where an action goes
 PREVIEW_BALL_WIDTH = 2    # outline thickness of the ball's preview position
@@ -97,7 +119,7 @@ DARK_MODE = False
 REPLAY_FOLDER = "replays"
 
 # Fullscreen (F11, or the button on the main menu / pause menu; Save to
-# config.py keeps it): the game stays SCREEN_SIZE in the middle, black around it.
+# config.py keeps it): the game is drawn at the monitor's size.
 FULLSCREEN = False
 DARK_MODE_COLOURS = {
     "BACKGROUND_COLOUR": (28, 30, 34),
@@ -323,7 +345,7 @@ ACTIONS = {
     },
     "lob": {                    # long ball over the top: can't be blocked
         "requires": ["possession"],
-        "ball": [(2, 2), (4, -2), (4, -3), (1, 3)],
+        "ball": [(3, -3), (0, 3), (2, 2), (4, -2), (4, 0)],
         "lofted": True,
     },
     "pass and move": {
@@ -336,10 +358,12 @@ ACTIONS = {
         "self": [(2, -1), (1, 1), (2, -2), (0, 2)],
         "ball": "with_player",
     },
-    "backpass": {
+    "backheel": {
         "requires": ["possession"],
-        "ball": [(-1, -1), (-2, 1)],
+        "ball": [(-1, -1), (-2, 1), (-2, 0), (-1, 0)],
+        "lofted": True,
     },
+
     "shoot": {
         "requires": ["possession"],
         "shoot": True,
@@ -359,8 +383,8 @@ ACTIONS = {
         "ball": [(1, 1), (2, -1), (3, -1), (2, 1), (2, -3), (-1, 3), (3, -2), (1, 2)],
     },
     "shove": {                  # push a neighbouring opponent straight back a tile and take their place
-        "face_movement": True,
         "shove": True,
+        "face_movement": True,
     },
     "turn and run": {
         "requires": ["possession"],
@@ -373,58 +397,20 @@ ACTIONS = {
         "ball": [(-1, 3), (2, -3), (2, -4), (-2, 4)],
         "lofted": True,
     },
-    "short pass": {
-        "requires": ["possession"],
-        "ball": [(2, -1), (1, 1)],
-    },
-    "long ball": {
-        "requires": ["possession"],
-        "ball": [(4, 0), (4, -1), (3, 1)],
-        "lofted": True,
-    },
-    "Scoop": {
-        "requires": ["possession"],
-        "ball": [(3, 0), (3, -1), (2, 1)],
-        "lofted": True,
-    },
-    "driven pass": {
-        "requires": ["possession"],
-        "ball": (3, 0),
-    },
-    "layoff": {
-        "requires": ["possession"],
-        "ball": [(0, -1), (-1, 1)],
-    },
-    "backroll": {
-        "requires": ["possession"],
-        "ball": (-1, 0),
-    },
-    "flick-on": {
-        "requires": ["possession"],
-        "ball": (1, 0),
-    },
-    "square pass": {
-        "requires": ["possession"],
-        "ball": [(1, -2), (-1, 2)],
-    },
-    "diagonal pass": {
-        "requires": ["possession"],
-        "ball": [(2, -2), (0, 2)],
-    },
 }
 
 # Every player has their base actions, plus up to ACTION_SLOTS more of your
 # choice in their "slots" (in INITIAL_SETUP; drag them in on Formation >
 # select a player > Actions...). Buttons show base actions first, then slots.
-BASE_ACTIONS = ["reposition", "shoot", "turn"]  # outfield players
-KEEPER_BASE_ACTIONS = ["reposition", "throw", "turn"]  # goalkeepers
+BASE_ACTIONS = ["reposition", "pass", "shoot", "turn"]           # outfield players
+KEEPER_BASE_ACTIONS = ["reposition", "pass", "throw", "turn"]    # goalkeepers
 ACTION_SLOTS = 8
 
 # Named lists of slot actions, to give players in one go from their panel on
 # the Formation / Team screen (saved from a player there too). Giving a player
 # a preset copies it: changing the preset later doesn't change them.
 ACTION_PRESETS = {
-    "original": ["sprint", "lob", "pass and move", "dribble", "backpass", "shove", "cross"],
+    "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
 }
 
 # Which way each team's players face at kick-off
@@ -454,7 +440,7 @@ INITIAL_SETUP = {
         {"number": 59, "slots": [], "position": (-1, 4)},
         {"number": 79, "slots": [], "position": (2, 1)},
         {"number": 10, "slots": [], "position": (0, 5)},
-        {"number": 9, "slots": [], "position": (2, 3)},
+        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 3)},
     ],
     AWAY: [                                                   # attacking left
         {"number": 33, "slots": [], "position": (8, 3), "role": "goalkeeper"},
@@ -470,6 +456,11 @@ INITIAL_BALL = (3, 3)  # centre spot
 # --- Computer players ---
 # Who plays each team: "human" or "ai". Set both to "ai" to watch.
 CONTROLLERS = {HOME: "human", AWAY: "ai"}
+
+# Each team's shirt: the name of a picture in assets/players/shirts (chosen
+# on the Quick play screen). Keepers wear their team's shirt for now. A shirt
+# that isn't there any more is swapped for the first one that is.
+TEAM_SHIRTS = {HOME: "test", AWAY: "test"}
 
 # Which computer player to use:
 #   "planner" - plans whole turns and checks them against the opponent's best

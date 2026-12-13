@@ -44,7 +44,7 @@ BUTTON_PADDING = 6    # minimum space between a button's label and its edge
 USE_SPRITES = True
 SPRITE_SCALE = "auto"
 # Draw the hex grid's lines on the pitch art (Settings, or the pause menu)
-SHOW_GRID = True
+SHOW_GRID = False
 SPRITE_GOAL_ALPHA = 110   # how strongly the goal tiles are tinted (0-255)
 
 # Previews shown while choosing where an action goes
@@ -113,7 +113,7 @@ HIGHLIGHT_ROW_COLOUR = (255, 236, 160)  # your row in the rankings table
 
 # Dark mode: switch it on the main menu or the pause menu (Save to config.py
 # keeps it). While it's on, each colour named here replaces the one above.
-DARK_MODE = False
+DARK_MODE = True
 
 # Replays: every finished match is saved here (relative to the game's folder)
 REPLAY_FOLDER = "replays"
@@ -435,20 +435,20 @@ FACING_HALF_WIDTH = 6  # half the width of the back edge
 # spot is (4, 4).
 INITIAL_SETUP = {
     HOME: [                                                   # attacking right
-        {"number": 13, "slots": [], "position": (-2, 3), "role": "goalkeeper"},
-        {"number": 27, "slots": [], "position": (0, 2)},
-        {"number": 59, "slots": [], "position": (-1, 4)},
-        {"number": 79, "slots": [], "position": (2, 1)},
-        {"number": 10, "slots": [], "position": (0, 5)},
-        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 3)},
+        {"number": 13, "slots": ["drop-kick"], "position": (-2, 3), "role": "goalkeeper", "look": {"base": "base1", "head": "head1", "features": "features1", "hair": "hair4"}},
+        {"number": 27, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (0, 2), "look": {"base": "base1", "head": "head3", "features": "features2", "hair": "hair1"}},
+        {"number": 59, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (-1, 4), "look": {"base": "base1", "head": "head2", "features": "features2", "hair": "hair4"}},
+        {"number": 79, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 1), "look": {"base": "base1", "head": "head2", "features": "features1", "hair": "hair3"}},
+        {"number": 10, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (0, 5), "look": {"base": "base1", "head": "head2", "features": "features2", "hair": "hair1"}},
+        {"number": 9, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (2, 3), "look": {"base": "base1", "head": "head1", "features": "features1", "hair": "hair4"}},
     ],
     AWAY: [                                                   # attacking left
-        {"number": 33, "slots": [], "position": (8, 3), "role": "goalkeeper"},
-        {"number": 89, "slots": [], "position": (7, 2)},
-        {"number": 38, "slots": [], "position": (6, 4)},
-        {"number": 20, "slots": [], "position": (6, 1)},
-        {"number": 39, "slots": [], "position": (4, 5)},
-        {"number": 87, "slots": [], "position": (4, 3)},
+        {"number": 33, "slots": ["drop-kick"], "position": (8, 3), "role": "goalkeeper", "look": {"base": "base1", "head": "head1", "features": "features1", "hair": "hair2"}},
+        {"number": 89, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (7, 2), "look": {"base": "base1", "head": "head3", "features": "features1", "hair": "hair6"}},
+        {"number": 38, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (6, 4), "look": {"base": "base1", "head": "head3", "features": "features2", "hair": "hair4"}},
+        {"number": 20, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (6, 1), "look": {"base": "base1", "head": "head2", "features": "features2", "hair": "hair3"}},
+        {"number": 39, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (4, 5), "look": {"base": "base1", "head": "head1", "features": "features2", "hair": "hair7"}},
+        {"number": 87, "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"], "position": (4, 3), "look": {"base": "base1", "head": "head2", "features": "features2", "hair": "hair6"}},
     ],
 }
 INITIAL_BALL = (3, 3)  # centre spot
@@ -460,7 +460,7 @@ CONTROLLERS = {HOME: "human", AWAY: "ai"}
 # Each team's shirt: the name of a picture in assets/players/shirts (chosen
 # on the Quick play screen). Keepers wear their team's shirt for now. A shirt
 # that isn't there any more is swapped for the first one that is.
-TEAM_SHIRTS = {HOME: "test", AWAY: "test"}
+TEAM_SHIRTS = {HOME: "shirt4", AWAY: "shirt5"}
 
 # Which computer player to use:
 #   "planner" - plans whole turns and checks them against the opponent's best
