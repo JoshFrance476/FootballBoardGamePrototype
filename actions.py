@@ -115,6 +115,7 @@ def config_defaults():
         "USE_SPRITES": False,
         "SPRITE_SCALE": "auto",
         "MATCH_UI_SCALE": 1.45,
+        "SHOW_GRID": True,
         "TEAM_SHIRTS": {config.HOME: "test", config.AWAY: "test"},
         "MATCH_UI_MIN_SCALE": 0.8,
         "SPRITE_GOAL_ALPHA": 110,
@@ -1058,6 +1059,8 @@ def validate_config():
         raise ValueError("config.AI_PROGRESS_STOP must be None or a whole number, 1 or more")
     if not isinstance(config.FULLSCREEN, bool):
         raise ValueError("config.FULLSCREEN must be True or False")
+    if not isinstance(config.SHOW_GRID, bool):
+        raise ValueError("config.SHOW_GRID must be True or False")
     for name in ("MATCH_UI_SCALE", "MATCH_UI_MIN_SCALE"):
         value = getattr(config, name)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.5 <= value <= 4:

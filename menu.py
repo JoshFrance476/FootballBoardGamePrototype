@@ -342,7 +342,7 @@ class MatchScreen(Screen):
     def __init__(self, app):
         super().__init__(app)
         x, w, h = 140, 520, 36
-        rows = iter(range(84, 600, 46))
+        rows = iter(range(84, 600, 42))
 
         def controller(team):
             return ui.Choice((x, next(rows), w, h), f"{config.TEAM_NAMES[team]} played by",
@@ -387,6 +387,8 @@ class MatchScreen(Screen):
                        seconds, enabled=lambda: config.AI_ENGINE == "mcts"),
             ui.Stepper((x, next(rows), w, h), "Pause to show each computer move",
                        lambda: config.AI_MOVE_DELAY, setter("AI_MOVE_DELAY"), 0.1, 0.0, 3.0, seconds),
+            ui.Choice((x, next(rows), w, h), "Pitch grid", [(True, "Show"), (False, "Hide")],
+                      lambda: config.SHOW_GRID, setter("SHOW_GRID")),
             ui.Button(BACK_RECT, "Back", self.back),
         ]
 
@@ -3229,6 +3231,15 @@ def dark_mode_button(rect):
                      active=lambda: config.DARK_MODE)
 
 
+def grid_button(rect):
+    """Shows and hides the hex grid on the pitch art (kept by Save to config.py)."""
+    def flip():
+        config.SHOW_GRID = not config.SHOW_GRID
+        settings.changed()
+    return ui.Button(rect, lambda: "Pitch grid: " + ("On" if config.SHOW_GRID else "Off"), flip,
+                     active=lambda: config.SHOW_GRID)
+
+
 def fullscreen_button(app, rect):
     """Switches fullscreen on and off (also F11; kept by Save to config.py)."""
     def flip():
@@ -3247,7 +3258,7 @@ class PauseScreen(Screen):
         self.game_screen = game_screen
         w, h, gap = 240, 42, 10
         x = (WIDTH - w) // 2
-        top = HEIGHT // 2 - 2 * (h + gap) + 20
+        top = HEIGHT // 2 - 2 * (h + gap) - 6
 
         def row(i):
             return (x, top + i * (h + gap), w, h)
@@ -3257,10 +3268,11 @@ class PauseScreen(Screen):
             ui.Button(row(1), "Restart match", self.restart),
             ui.Button(row(2), game_screen.leave_label, self.main_menu),
             dark_mode_button(row(3)),
-            fullscreen_button(app, row(4)),
-            ui.Button(row(5), "Quit", app.quit),
+            grid_button(row(4)),
+            fullscreen_button(app, row(5)),
+            ui.Button(row(6), "Quit", app.quit),
         ]
-        self.panel = pygame.Rect(0, 0, w + 60, 6 * (h + gap) + 80)
+        self.panel = pygame.Rect(0, 0, w + 60, 7 * (h + gap) + 80)
         self.panel.midtop = (WIDTH // 2, top - 60)
 
     def restart(self):

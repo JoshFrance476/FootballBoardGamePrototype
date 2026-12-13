@@ -43,6 +43,8 @@ BUTTON_PADDING = 6    # minimum space between a button's label and its edge
 # whole-number scale that fits the window, or a number to go no bigger than.
 USE_SPRITES = True
 SPRITE_SCALE = "auto"
+# Draw the hex grid's lines on the pitch art (Settings, or the pause menu)
+SHOW_GRID = True
 SPRITE_GOAL_ALPHA = 110   # how strongly the goal tiles are tinted (0-255)
 
 # Previews shown while choosing where an action goes

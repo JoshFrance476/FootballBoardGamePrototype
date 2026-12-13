@@ -575,15 +575,17 @@ class Renderer:
         ui.gfx.circle(self.screen, config.BLACK, point, 8, 1)
 
     def pitch_picture(self):
-        """The field with the grid and then the overlay (the pitch markings,
-        if there is one) on it, made once for each scale. The grid's and the
-        overlay's pivots both go on the field's pivot."""
-        key = ("pitch picture", sprites.scale())
+        """The field with the grid (unless config.SHOW_GRID is off) and then
+        the overlay (the pitch markings, if there is one) on it, made once for
+        each scale. The grid's and the overlay's pivots both go on the field's
+        pivot."""
+        key = ("pitch picture", sprites.scale(), config.SHOW_GRID)
         if key not in _layout_cache:
             field = sprites.get(sprites.FIELD)
             picture = pygame.Surface(field.size, pygame.SRCALPHA)
             picture.blit(field.image, (0, 0))
-            sprites.get(sprites.GRID).draw(picture, field.pivot)
+            if config.SHOW_GRID:
+                sprites.get(sprites.GRID).draw(picture, field.pivot)
             if sprites.exists(sprites.OVERLAY):
                 sprites.get(sprites.OVERLAY).draw(picture, field.pivot)
             _layout_cache[key] = picture
