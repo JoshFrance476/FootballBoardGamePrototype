@@ -2213,14 +2213,14 @@ class GameScreen(Screen):
         if self.history is not None:
             self.draw_history(screen)
         else:
+            route = self.game.hover_route() if not self.game.over and not self.ai_turn() else None
             self.app.renderer.draw(self.game, self.ai_turn(), self.ai.highlight,
-                                   self.full_time() if self.game.over else None)
+                                   self.full_time() if self.game.over else None, route)
         if not self.game.over or self.history is not None:
             u = self.u
             ui.text(screen, "Esc: menu", (u(10), u(6)), size=u(15), colour=ui.FAINT_TEXT_COLOUR)
         self.draw_history_bar(screen)
         if not self.game.over and not self.ai_turn() and self.history is None:
-            self.app.renderer.draw_route(self.game.hover_route())
             self.app.renderer.draw_tooltip(self.game.hover_chances(),
                                            getattr(self, "mouse", None) or ui.mouse_pos())
         marks = len(self.timestamps) + (len(self.replay_record["timestamps"])

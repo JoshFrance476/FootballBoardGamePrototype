@@ -34,6 +34,7 @@ DEFAULT_SCALE = 2
 # Where the assets the game uses live in the assets folder
 FIELD = "pitch/field"
 GRID = "pitch/grid"
+OVERLAY = "pitch/overlay"      # the pitch markings, over the grid (optional)
 HIGHLIGHT = "ui/highlight"
 BALL = "ball/ball"
 SHIRTS = "players/shirts"

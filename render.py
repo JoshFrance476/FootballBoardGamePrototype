@@ -450,19 +450,26 @@ class Renderer:
     def button_font(self):
         return ui.font(config.BUTTON_FONT_SIZE)
 
-    def draw(self, game, ai_turn=False, highlight=None, full_time=None):
+    def draw(self, game, ai_turn=False, highlight=None, full_time=None, route=None):
         """Draw everything. ai_turn: a computer team is playing, so the End turn
         button shows that instead. highlight: a tile to mark as the AI's choice.
         full_time: (choices, extra lines of text) for the full-time box, if not
-        the usual Play again / Main menu / Quit."""
+        the usual Play again / Main menu / Quit. route: the hovered move's
+        route to show (Game.hover_route).
+
+        With sprites the tile highlights (selection, targets, previews, the
+        route) go on the pitch first and the players are drawn over them."""
         self.screen.fill(config.BACKGROUND_COLOUR)
         targets = set(game.targets)
         previews = set(game.preview_options) - targets     # destinations shown but not clickable
         steps = set(game.selected_step_targets)
         borders = {tile.coord: self.tile_border(tile, game.selected, targets, highlight, steps, previews)
                    for tile in game.board}
-        self.draw_board(game.board, borders)
+        self.draw_board(game.board, borders, players=False)
         self.draw_player_previews(game)
+        if route:
+            self.draw_route(route)
+        self.draw_players(game.board)
         self.draw_ball_previews(game)
         self.draw_score(game)
         self.draw_ui(game)
@@ -473,17 +480,21 @@ class Renderer:
 
     # --- Board ---
 
-    def draw_board(self, board, borders, hidden=None, ball="board", shaded=(), shade=None):
+    def draw_board(self, board, borders, hidden=None, ball="board", shaded=(), shade=None, players=True):
         """The pitch, its players and the ball. borders: {coord: (colour, width)
         or None} for the tiles to mark (selected, targets...). hidden: a tile
         whose player isn't drawn (being dragged). ball: where the ball is
         (board.ball by default; None for no ball). shaded: tiles washed over
-        with shade, an (r, g, b, a) colour (under the players)."""
+        with shade, an (r, g, b, a) colour (under the players). players=False
+        (sprites only): leave the players and ball for draw_players, so more
+        tile highlights can go under them first."""
+        if _sprite_mode:
+            self.draw_sprite_pitch(board, borders, shaded, shade)
+            if players:
+                self.draw_players(board, hidden, ball)
+            return
         if ball == "board":
             ball = board.ball
-        if _sprite_mode:
-            self.draw_sprite_board(board, borders, hidden, ball, shaded, shade)
-            return
         for tile in board:
             if tile.coord == hidden:
                 player, tile.player = tile.player, None
@@ -499,10 +510,9 @@ class Renderer:
         if ball is not None:
             self.draw_ball(ball)
 
-    def draw_sprite_board(self, board, borders, hidden=None, ball=None, shaded=(), shade=None):
-        """draw_board with the art, in layers: field and grid, the goals and
-        each marked tile, the players (top row first, so lower ones overlap the
-        ones above), then the selected tile's highlight and the ball."""
+    def draw_sprite_pitch(self, board, borders, shaded=(), shade=None):
+        """The art's pitch with its tile highlights: field and grid, the
+        goals, shaded tiles and each marked tile (the selected one last)."""
         field, _ = sprite_layout()
         self.screen.blit(self.pitch_picture(), field)
         for side, coord in board.goals.items():
@@ -515,16 +525,24 @@ class Renderer:
             if border is None:
                 continue
             if border[0] == config.SELECTED_COLOUR:
-                selected.append(coord)          # drawn over the players, below
+                selected.append(coord)          # on top of the other highlights
             else:
                 sprites.tinted(sprites.HIGHLIGHT, border[0]).draw(self.screen, tile_pixel(*coord))
+        for coord in selected:
+            sprites.get(sprites.HIGHLIGHT).draw(self.screen, tile_pixel(*coord))
+
+    def draw_players(self, board, hidden=None, ball="board"):
+        """With sprites: the players (top row first, so lower ones overlap the
+        ones above), then the ball. (Without, draw_board has drawn them.)"""
+        if not _sprite_mode:
+            return
+        if ball == "board":
+            ball = board.ball
         for tile in sorted((t for t in board if t.player is not None and t.coord != hidden),
                            key=lambda t: (t.r, t.q)):
             player = tile.player
             player_sprite(player.team, player.facing, player.look, player.shirt).draw(
                 self.screen, tile_pixel(*tile.coord))
-        for coord in selected:
-            sprites.get(sprites.HIGHLIGHT).draw(self.screen, tile_pixel(*coord))
         if ball is not None:
             self.draw_ball(ball, board)
 
@@ -557,13 +575,17 @@ class Renderer:
         ui.gfx.circle(self.screen, config.BLACK, point, 8, 1)
 
     def pitch_picture(self):
-        """The field with the grid on it, made once for each scale."""
+        """The field with the grid and then the overlay (the pitch markings,
+        if there is one) on it, made once for each scale. The grid's and the
+        overlay's pivots both go on the field's pivot."""
         key = ("pitch picture", sprites.scale())
         if key not in _layout_cache:
             field = sprites.get(sprites.FIELD)
             picture = pygame.Surface(field.size, pygame.SRCALPHA)
             picture.blit(field.image, (0, 0))
             sprites.get(sprites.GRID).draw(picture, field.pivot)
+            if sprites.exists(sprites.OVERLAY):
+                sprites.get(sprites.OVERLAY).draw(picture, field.pivot)
             _layout_cache[key] = picture
         return _layout_cache[key]
 
