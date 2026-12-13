@@ -17,7 +17,9 @@ Every win rewards you with a random action that you can assign to any of your pl
 More actions allow for better strategies and more dynamic players, making your team stronger.
 Achieving #1 in the ranking promotes you to the next ranking, where teams are stronger (they have more actions themselves).
 
+https://github.com/user-attachments/assets/a32ff2b6-7c6e-4cca-a785-c27245c4e63d
 
+![match_start_screenshot](screenshots/match_start_screenshot.png)
 
 ![match screenshot](screenshots/match_screenshot.png)
 
