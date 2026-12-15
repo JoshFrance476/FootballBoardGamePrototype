@@ -21,6 +21,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
     private readonly GraphicsDeviceManager _graphics;
     private readonly List<Screen> _stack = [];
     private Painter? _painter;
+    private Sprites.SpriteLibrary? _sprites;
     private Point _mouse;       // in the window's pixels
 
     private readonly bool _hidden;
@@ -28,10 +29,14 @@ public sealed class App : Microsoft.Xna.Framework.Game
     /// <param name="folder">The folder with the game's files in.</param>
     /// <param name="settings">The settings, which the menus change.</param>
     /// <param name="hidden">For tests: no window to see, no input, and no screen to start with.</param>
-    public App(string folder, Settings settings, bool hidden = false)
+    /// <param name="assets">The art and fonts. Null = the assets folder in the game's folder.</param>
+    /// <param name="replays">Where finished matches are saved. Null = the replays folder in the game's folder.</param>
+    public App(string folder, Settings settings, bool hidden = false, string? assets = null, string? replays = null)
     {
         _hidden = hidden;
         Folder = folder;
+        AssetsFolder = assets ?? Path.Combine(folder, "assets");
+        Replays = new(replays ?? Path.Combine(folder, "replays"));
         Settings = settings;
         Theme = new(settings);
         _graphics = new(this) { HardwareModeSwitch = false };    // fullscreen at the monitor's own size
@@ -43,13 +48,21 @@ public sealed class App : Microsoft.Xna.Framework.Game
 
     /// <summary>The folder with the game's files in.</summary>
     public string Folder { get; }
+    public string AssetsFolder { get; }
+    /// <summary>The replay files.</summary>
+    public ReplayFiles Replays { get; }
     public Settings Settings { get; }
     public Theme Theme { get; }
     public Painter Painter => _painter!;
+    /// <summary>The art.</summary>
+    public Sprites.SpriteLibrary Sprites => _sprites!;
 
     // --- The stack of screens ---
 
     public Screen? Top => _stack.Count > 0 ? _stack[^1] : null;
+
+    /// <summary>How many screens are on the stack.</summary>
+    internal int ScreenCount => _stack.Count;
 
     public void Push(Screen screen) => _stack.Add(screen);
 
@@ -67,7 +80,10 @@ public sealed class App : Microsoft.Xna.Framework.Game
     protected override void Initialize()
     {
         base.Initialize();
-        _painter = new(GraphicsDevice, Settings, Path.Combine(Folder, "assets", "fonts"));
+        _painter = new(GraphicsDevice, Settings, Path.Combine(AssetsFolder, "fonts"));
+        _sprites = new(GraphicsDevice, AssetsFolder);
+        // Players without a look, or whose look isn't in the art any more, get a random one
+        FootballGame.Sprites.Looks.Fill(Settings, _sprites, Random.Shared);
         if (_hidden)
             return;
         Sdl.WatchInput();
@@ -198,7 +214,10 @@ public sealed class App : Microsoft.Xna.Framework.Game
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             _painter?.Dispose();
+            _sprites?.Dispose();
+        }
         base.Dispose(disposing);
     }
 }

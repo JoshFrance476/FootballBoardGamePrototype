@@ -104,11 +104,28 @@ public sealed class Painter : IDisposable
     public void Polygon(Colour colour, IEnumerable<Spot> points, double width = 0) =>
         Draw(Shapes.Polygon([.. points.Select(View.ToPixels)], View.Length(width)), colour);
 
+    /// <summary>A polygon whose corners are already in pixels.</summary>
+    public void PixelPolygon(Colour colour, IReadOnlyList<Point> points, int width = 0) =>
+        Draw(Shapes.Polygon(points, width), colour);
+
     public void Line(Colour colour, Spot from, Spot to, double width = 1) =>
         Draw(Shapes.Line(View.ToPixels(from), View.ToPixels(to), View.Length(width)), colour);
 
     public void Lines(Colour colour, bool closed, IEnumerable<Spot> points, double width = 1) =>
         Draw(Shapes.Lines([.. points.Select(View.ToPixels)], closed, View.Length(width)), colour);
+
+    // --- Pictures ---
+
+    /// <summary>Draw a picture with its top-left corner on a pixel.</summary>
+    /// <param name="texture">The picture.</param>
+    /// <param name="topLeft">Where its top-left corner goes, in pixels.</param>
+    /// <param name="scale">How many pixels each of its pixels is drawn as. A whole number, and the
+    /// sampling is PointClamp, so pixel art stays crisp.</param>
+    /// <param name="tint">For plain white shapes: the colour to draw them in, maybe see-through. Null =
+    /// the picture's own colours.</param>
+    public void Picture(Texture2D texture, Point topLeft, int scale = 1, Colour? tint = null) =>
+        _batch.Draw(texture, new Rectangle(topLeft.X, topLeft.Y, texture.Width * scale, texture.Height * scale),
+                    tint is { } colour ? Blend(colour) : Color.White);
 
     // --- Text ---
 
@@ -212,8 +229,110 @@ public sealed class Painter : IDisposable
         return text + "...";
     }
 
+    // --- Labels that shrink to fit ---
+
+    // Shrunk labels, made once: a match draws the same ones every frame
+    private readonly Dictionary<(string Label, Colour Colour, int Size, int Width, int Height), Texture2D?> _shrunk = [];
+
+    /// <summary>A button label that fits inside an area (render.fit_label): on one line if it fits, otherwise
+    /// split over two lines at the space that makes them most even, and shrunk if it's still too big.
+    /// Everything here is in pixels.</summary>
+    /// <param name="label">The label.</param>
+    /// <param name="colour">Its colour.</param>
+    /// <param name="area">The space it has to fit in.</param>
+    /// <param name="size">The font size.</param>
+    /// <param name="centre">Where the middle of the label goes.</param>
+    public void FitLabel(string label, Colour colour, Rectangle area, int size, Point centre)
+    {
+        var (lines, sizes, width, height, scale) = LayOutLabel(label, area, size);
+        if (width == 0 || height == 0)
+            return;
+        if (scale >= 1)
+        {
+            // Python draws the lines on one picture, centred, and the picture's middle on the centre
+            int left = centre.X - width / 2, y = centre.Y - height / 2;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                PixelText(lines[i], new(left + (width - sizes[i].Width) / 2, y), size, colour);
+                y += sizes[i].Height;
+            }
+            return;
+        }
+
+        int newWidth = (int)(width * scale), newHeight = (int)(height * scale);
+        var key = (label, colour, PixelSize(size), newWidth, newHeight);
+        if (!_shrunk.TryGetValue(key, out var texture))
+        {
+            if (_shrunk.Count > 500)        // labels that keep changing mustn't pile up
+                ForgetShrunkLabels();
+            _shrunk[key] = texture = FitLabelPicture(label, colour, area, size)?.ToTexture(_device);
+        }
+        if (texture != null)
+            Picture(texture, new(centre.X - newWidth / 2, centre.Y - newHeight / 2));
+    }
+
+    /// <summary>The label as fit_label makes it, as a picture. Null if it's too small to see.</summary>
+    internal Sprites.Art? FitLabelPicture(string label, Colour colour, Rectangle area, int size)
+    {
+        var (lines, _, width, height, scale) = LayOutLabel(label, area, size);
+        int newWidth = (int)(width * Math.Min(1, scale)), newHeight = (int)(height * Math.Min(1, scale));
+        if (newWidth <= 0 || newHeight <= 0)
+            return null;
+        var picture = LinesPicture(lines, PixelSize(size), colour);
+        return scale >= 1 ? picture : SmoothScale.Shrink(picture, newWidth, newHeight);
+    }
+
+    /// <summary>fit_label's lines, their sizes, the size of them all together, and how much that has to
+    /// shrink by to fit (1 or more if it doesn't).</summary>
+    private (List<string> Lines, List<TextBounds> Sizes, int Width, int Height, double Scale) LayOutLabel(
+        string label, Rectangle area, int size)
+    {
+        int pixels = PixelSize(size);
+        int Width(string line) => Typeface.Measure(line, pixels, false).Width;
+        List<string> lines = [label];
+        string[] words = label.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (Width(label) > area.Width && words.Length > 1)
+        {
+            // The first of the most even splits, as Python's min() picks
+            var splits = Enumerable.Range(1, words.Length - 1)
+                                   .Select(i => (string.Join(" ", words[..i]), string.Join(" ", words[i..])));
+            var (top, bottom) = splits.MinBy(pair => Math.Max(Width(pair.Item1), Width(pair.Item2)));
+            lines = [top, bottom];
+        }
+        var sizes = lines.Select(line => Typeface.Measure(line, pixels, false)).ToList();
+        int width = sizes.Max(bounds => bounds.Width), height = sizes.Sum(bounds => bounds.Height);
+        double scale = width == 0 || height == 0 ? 1
+            : Math.Min(1, Math.Min((double)area.Width / width, (double)area.Height / height));
+        return (lines, sizes, width, height, scale);
+    }
+
+    /// <summary>Lines of text on one picture, each centred across it, as fit_label makes it.</summary>
+    private Sprites.Art LinesPicture(List<string> lines, int pixels, Colour colour)
+    {
+        var rendered = lines.Select(line => Typeface.Render(line, pixels, false, new(colour.R, colour.G, colour.B))).ToList();
+        var picture = new Sprites.Art(rendered.Max(art => art.Width), rendered.Sum(art => art.Height));
+        int y = 0;
+        foreach (var art in rendered)
+        {
+            // Onto clear pixels, pygame's blit copies the letters' pixels as they are
+            int left = (picture.Width - art.Width) / 2;
+            for (int row = 0; row < art.Height; row++)
+                Array.Copy(art.Pixels, row * art.Width, picture.Pixels, (y + row) * picture.Width + left, art.Width);
+            y += art.Height;
+        }
+        return picture;
+    }
+
+    private void ForgetShrunkLabels()
+    {
+        foreach (var texture in _shrunk.Values)
+            texture?.Dispose();
+        _shrunk.Clear();
+    }
+
     public void Dispose()
     {
+        ForgetShrunkLabels();
         _typeface?.Dispose();
         _clipping.Dispose();
         _white.Dispose();

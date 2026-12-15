@@ -106,6 +106,43 @@ Each step ends with its tests passing.
 11. **Settings editing.** The menus' edits, Save, presets, autosave, numbers
     and looks.
 
+## Progress
+
+Last updated 2026-12-15. Update this when a step is finished.
+
+**Steps 1 to 8 are done and committed to `main`.** At the end of step 8 all 202 tests
+passed with no warnings.
+
+| Step | Result |
+|---|---|
+| 1-5. Settings, hex maths, rules, AI evaluation, ranking | Match the recorded Python data |
+| 6. Planner and tree search | Behaviour tested. Searches on a background task |
+| 7. Replays | Python's replays load here, and the Python game opens ones saved here |
+| 8. App shell | Text and shapes match pygame's, apart from a few pixels where bold letters touch |
+
+**Step 9 (sprites and the match screen) is done and committed to `main`.** All 222 tests pass with no
+warnings. Josh hasn't played a match in the real window yet.
+
+| Step 9 piece | Result |
+|---|---|
+| `Painter.Picture`, `Painter.FitLabel`, `SmoothScale` | Shrunk labels match pygame's exactly. pygame uses its "SSE" smoothscale on a PC, which rounds differently from its C one |
+| `PitchPainter`, `MatchPainter`, `MatchLayout` | Screens 13-17 match, and so do 10 more recorded pictures: coloured hexes, routes, tooltips, 800 x 600 to 2560 x 1440, the small pitch, looking back |
+| `GameScreen`, `PauseScreen` | Two runs of 1,500 random clicks and keys leave the match exactly as in Python. The AI stops while paused, starts again after, and stops when the match is left |
+| `Sprites/Looks.cs` | Random looks for players without one, at start |
+
+- The main menu's Quick play starts a match straight away until step 10 ports the Quick play screen.
+- The match's sizes are passed around as `Sizes`, where Python swaps config's values inside `match_view`.
+  `DrawBox` takes the match's `Sizes` for its radius, padding and font.
+- Tests use the real `assets/` and a temporary replays folder (`RunningApp`).
+- Screens 13-17 were made with `DARK_MODE` on but the light colours, so their test sets
+  `Settings.DarkMode` without going through `Theme`.
+- `RankedGameScreen` waits for step 10: `GameScreen` has the virtual `FullTime`, `FullTimeChoice`,
+  `LeaveLabel` and `RankedName` it needs.
+
+How the tests work: Python results that the export doesn't have are recorded by the scripts
+in `tests/recording/` into `tests/FootballGame.Tests/Data/`. Screens are drawn in a hidden
+window and compared with Python's pictures pixel by pixel.
+
 ## Parity tests
 
 `reference/export/parity/` holds what the Python game does, recorded as JSON.
@@ -345,6 +382,9 @@ Add quirks here as the port finds them:
   `AI_PLAN_SECONDS` is up, the plan being checked is scored without the
   opponent's replies, so it can look better than it is and be chosen. It would
   be fairer to drop a plan that wasn't checked fully.
+- **Timestamps counted twice after full time** (`GameScreen.Draw`): saving the replay copies the
+  timestamps added during the match into it but keeps them in the screen's own list, so "+ timestamp (n)"
+  counts each of them twice from then on.
 - **Enter in a note box when the text hasn't changed** (`TextBox.Commit`, `NoteScreen`):
   nothing happens, and the box stays open. Players would expect it to close.
 

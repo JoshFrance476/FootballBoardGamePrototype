@@ -23,13 +23,22 @@ public static class Boxes
         : active ? (settings.ButtonActiveColour, settings.ButtonActiveTextColour)
         : (settings.ButtonColour, settings.ButtonTextColour);
 
+    /// <param name="painter">Draws it.</param>
+    /// <param name="rect">The box.</param>
+    /// <param name="label">Its label, shrunk if it's too wide.</param>
+    /// <param name="colours">Its fill and text colours.</param>
+    /// <param name="size">The font size. Null = BUTTON_FONT_SIZE.</param>
+    /// <param name="sizes">The match's sizes, in the match: its buttons are rounder and its padding and font
+    /// bigger than the settings say. Null = the settings'.</param>
     public static void DrawBox(this Painter painter, Rectangle rect, string label, (Colour Fill, Colour Text) colours,
-                               int? size = null)
+                               int? size = null, Sizes? sizes = null)
     {
         var settings = painter.Settings;
-        painter.Rect(colours.Fill, rect, radius: settings.ButtonRadius);
+        int padding = sizes?.ButtonPadding ?? settings.ButtonPadding;
+        size ??= sizes?.ButtonFont;
+        painter.Rect(colours.Fill, rect, radius: sizes?.ButtonRadius ?? settings.ButtonRadius);
         // Shrink the label if it's too wide
-        while (painter.TextSize(label, size).X > rect.Width - 2 * settings.ButtonPadding && painter.FontHeight(size) > 10)
+        while (painter.TextSize(label, size).X > rect.Width - 2 * padding && painter.FontHeight(size) > 10)
             size = (size ?? settings.ButtonFontSize) - 1;
         painter.PixelText(label, painter.View.ToPixels(rect).Center, size, colours.Text, Anchor.Centre);
     }

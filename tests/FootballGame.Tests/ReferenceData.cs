@@ -10,6 +10,12 @@ internal static class ReferenceData
     /// <summary>The Python game itself.</summary>
     public static string PythonPath => Path.Combine(Folder, "..", "python");
 
+    /// <summary>The game's art, which the Python game's is a copy of.</summary>
+    public static string AssetsPath => Path.Combine(Folder, "..", "..", "assets");
+
+    /// <summary>The Python game's screenshots.</summary>
+    public static string ScreenPath(string name) => Path.Combine(Folder, "screens", name + ".png");
+
     public static string ParityPath(string name) => Path.Combine(Folder, "parity", name + ".json");
 
     /// <summary>Results recorded from the Python game for these tests, where the export has none.</summary>

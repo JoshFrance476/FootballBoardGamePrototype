@@ -27,18 +27,24 @@ public sealed class RunningApp : IDisposable
     }
 
     /// <summary>Run something with a new app that has nothing on its stack of screens.</summary>
-    internal void With(Action<App> use, Action<Settings>? change = null, Point? size = null)
+    /// <param name="use">What to do with it.</param>
+    /// <param name="change">Changes to the settings, before the app starts.</param>
+    /// <param name="size">The canvas's size. Null = 1280 x 720.</param>
+    /// <param name="load">Where the settings come from. Null = the exported settings.json.</param>
+    internal void With(Action<App> use, Action<Settings>? change = null, Point? size = null, Func<Settings>? load = null)
     {
         Exception? problem = null;
         using var done = new ManualResetEventSlim();
         _jobs.Add(() =>
         {
+            // The real art, and a folder of its own for replays, so tests never save into the real one
+            string replays = Path.Combine(Path.GetTempPath(), "football-test-replays-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var settings = SettingsFile.Load(ReferenceData.SettingsPath);
+                var settings = load?.Invoke() ?? SettingsFile.Load(ReferenceData.SettingsPath);
                 settings.DarkMode = false;
                 change?.Invoke(settings);
-                using var app = new App(ReferenceData.Folder, settings, hidden: true);
+                using var app = new App(ReferenceData.Folder, settings, hidden: true, ReferenceData.AssetsPath, replays);
                 app.RunOneFrame();
                 app.Painter.Size = size ?? new(1280, 720);
                 use(app);
@@ -47,6 +53,8 @@ public sealed class RunningApp : IDisposable
             {
                 problem = error;
             }
+            if (Directory.Exists(replays))
+                Directory.Delete(replays, recursive: true);
             done.Set();
         });
         done.Wait();

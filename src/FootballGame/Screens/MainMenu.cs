@@ -19,7 +19,8 @@ public sealed class MainMenu : Screen
         Button NotYet(int row, string label) => new(Row(row), label, () => { }, enabled: () => false);
 
         Widgets.AddRange([
-            NotYet(0, "Quick play"),
+            // Until the Quick play screen is ported (step 10), this starts a match straight away
+            new Button(Row(0), "Quick play", () => app.Push(new GameScreen(app)), enabled: () => _error == null),
             NotYet(1, "Campaign"),
             NotYet(2, "Replays"),
             NotYet(3, "Settings"),

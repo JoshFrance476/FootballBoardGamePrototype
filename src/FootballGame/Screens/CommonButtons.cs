@@ -16,6 +16,16 @@ internal static class CommonButtons
         },
         active: () => app.Theme.Dark);
 
+    /// <summary>Shows and hides the hex grid on the pitch art.</summary>
+    public static Button Grid(App app, Rectangle rect) => new(
+        rect, () => "Pitch grid: " + (app.Settings.ShowGrid ? "On" : "Off"),
+        () =>
+        {
+            app.Settings.ShowGrid = !app.Settings.ShowGrid;
+            app.Settings.Changed();
+        },
+        active: () => app.Settings.ShowGrid);
+
     /// <summary>Switches fullscreen on and off. F11 does too.</summary>
     public static Button Fullscreen(App app, Rectangle rect) => new(
         rect, () => "Fullscreen: " + (app.Settings.Fullscreen ? "On" : "Off"),

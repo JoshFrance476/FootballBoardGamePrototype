@@ -1,0 +1,530 @@
+{
+ "smoothscale": [
+  {
+   "from": "random_0",
+   "size": [
+    36,
+    22
+   ],
+   "picture": "random_0_36x22"
+  },
+  {
+   "from": "random_0",
+   "size": [
+    18,
+    7
+   ],
+   "picture": "random_0_18x7"
+  },
+  {
+   "from": "random_0",
+   "size": [
+    5,
+    23
+   ],
+   "picture": "random_0_5x23"
+  },
+  {
+   "from": "random_0",
+   "size": [
+    37,
+    4
+   ],
+   "picture": "random_0_37x4"
+  },
+  {
+   "from": "random_1",
+   "size": [
+    119,
+    39
+   ],
+   "picture": "random_1_119x39"
+  },
+  {
+   "from": "random_1",
+   "size": [
+    60,
+    13
+   ],
+   "picture": "random_1_60x13"
+  },
+  {
+   "from": "random_1",
+   "size": [
+    17,
+    40
+   ],
+   "picture": "random_1_17x40"
+  },
+  {
+   "from": "random_1",
+   "size": [
+    120,
+    8
+   ],
+   "picture": "random_1_120x8"
+  },
+  {
+   "from": "random_2",
+   "size": [
+    8,
+    30
+   ],
+   "picture": "random_2_8x30"
+  },
+  {
+   "from": "random_2",
+   "size": [
+    4,
+    10
+   ],
+   "picture": "random_2_4x10"
+  },
+  {
+   "from": "random_2",
+   "size": [
+    1,
+    31
+   ],
+   "picture": "random_2_1x31"
+  },
+  {
+   "from": "random_2",
+   "size": [
+    9,
+    6
+   ],
+   "picture": "random_2_9x6"
+  },
+  {
+   "from": "random_3",
+   "size": [
+    63,
+    63
+   ],
+   "picture": "random_3_63x63"
+  },
+  {
+   "from": "random_3",
+   "size": [
+    32,
+    21
+   ],
+   "picture": "random_3_32x21"
+  },
+  {
+   "from": "random_3",
+   "size": [
+    9,
+    64
+   ],
+   "picture": "random_3_9x64"
+  },
+  {
+   "from": "random_3",
+   "size": [
+    64,
+    12
+   ],
+   "picture": "random_3_64x12"
+  }
+ ],
+ "labels": [
+  {
+   "label": "Long pass",
+   "size": 15,
+   "area": [
+    60,
+    30
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_0_0",
+   "picture_size": [
+    30,
+    30
+   ]
+  },
+  {
+   "label": "Long pass",
+   "size": 15,
+   "area": [
+    60,
+    30
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_0_1",
+   "picture_size": [
+    30,
+    30
+   ]
+  },
+  {
+   "label": "Long pass",
+   "size": 15,
+   "area": [
+    40,
+    30
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_1_0",
+   "picture_size": [
+    30,
+    30
+   ]
+  },
+  {
+   "label": "Long pass",
+   "size": 15,
+   "area": [
+    40,
+    30
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_1_1",
+   "picture_size": [
+    30,
+    30
+   ]
+  },
+  {
+   "label": "Shoot",
+   "size": 15,
+   "area": [
+    30,
+    12
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_2_0",
+   "picture_size": [
+    30,
+    11
+   ]
+  },
+  {
+   "label": "Shoot",
+   "size": 15,
+   "area": [
+    30,
+    12
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_2_1",
+   "picture_size": [
+    30,
+    11
+   ]
+  },
+  {
+   "label": "Tackle",
+   "size": 24,
+   "area": [
+    70,
+    40
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_3_0",
+   "picture_size": [
+    70,
+    24
+   ]
+  },
+  {
+   "label": "Tackle",
+   "size": 24,
+   "area": [
+    70,
+    40
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_3_1",
+   "picture_size": [
+    70,
+    24
+   ]
+  },
+  {
+   "label": "Header to the far post",
+   "size": 15,
+   "area": [
+    80,
+    40
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_4_0",
+   "picture_size": [
+    76,
+    31
+   ]
+  },
+  {
+   "label": "Header to the far post",
+   "size": 15,
+   "area": [
+    80,
+    40
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_4_1",
+   "picture_size": [
+    76,
+    31
+   ]
+  },
+  {
+   "label": "Header to the far post",
+   "size": 31,
+   "area": [
+    100,
+    50
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_5_0",
+   "picture_size": [
+    100,
+    39
+   ]
+  },
+  {
+   "label": "Header to the far post",
+   "size": 31,
+   "area": [
+    100,
+    50
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_5_1",
+   "picture_size": [
+    100,
+    39
+   ]
+  },
+  {
+   "label": "A B C D",
+   "size": 18,
+   "area": [
+    20,
+    60
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_6_0",
+   "picture_size": [
+    20,
+    24
+   ]
+  },
+  {
+   "label": "A B C D",
+   "size": 18,
+   "area": [
+    20,
+    60
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_6_1",
+   "picture_size": [
+    20,
+    24
+   ]
+  },
+  {
+   "label": "End turn",
+   "size": 31,
+   "area": [
+    120,
+    40
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_7_0",
+   "picture_size": [
+    118,
+    31
+   ]
+  },
+  {
+   "label": "End turn",
+   "size": 31,
+   "area": [
+    120,
+    40
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_7_1",
+   "picture_size": [
+    118,
+    31
+   ]
+  },
+  {
+   "label": "Quick play menu",
+   "size": 31,
+   "area": [
+    140,
+    30
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_8_0",
+   "picture_size": [
+    67,
+    30
+   ]
+  },
+  {
+   "label": "Quick play menu",
+   "size": 31,
+   "area": [
+    140,
+    30
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_8_1",
+   "picture_size": [
+    67,
+    30
+   ]
+  },
+  {
+   "label": "Dribble",
+   "size": 12,
+   "area": [
+    33,
+    9
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_9_0",
+   "picture_size": [
+    29,
+    9
+   ]
+  },
+  {
+   "label": "Dribble",
+   "size": 12,
+   "area": [
+    33,
+    9
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_9_1",
+   "picture_size": [
+    29,
+    9
+   ]
+  },
+  {
+   "label": "Lob",
+   "size": 40,
+   "area": [
+    25,
+    25
+   ],
+   "colour": [
+    255,
+    255,
+    255
+   ],
+   "picture": "label_10_0",
+   "picture_size": [
+    25,
+    14
+   ]
+  },
+  {
+   "label": "Lob",
+   "size": 40,
+   "area": [
+    25,
+    25
+   ],
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "picture": "label_10_1",
+   "picture_size": [
+    25,
+    14
+   ]
+  }
+ ]
+}

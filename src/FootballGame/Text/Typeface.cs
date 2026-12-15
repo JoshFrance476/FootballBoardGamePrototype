@@ -82,6 +82,33 @@ internal sealed class Typeface : IDisposable
         return _measured[(text, size, bold)] = new(right - left, Math.Max(height, bottom - top), -left, -top);
     }
 
+    /// <summary>A line of text as a picture in memory, the way pygame's font.render makes one: every pixel is
+    /// the colour, and how much a letter covers it is its alpha. Where letters overlap, their coverage
+    /// is combined with a bitwise or, as SDL_ttf does.</summary>
+    public Sprites.Art Render(string text, int size, bool bold, Microsoft.Xna.Framework.Color colour)
+    {
+        var bounds = Measure(text, size, bold);
+        var art = new Sprites.Art(bounds.Width, bounds.Height);
+        var alpha = new byte[art.Pixels.Length];
+        int ascent = _file.Metrics(size).Ascent, pen = 0;
+        foreach (var letter in _file.Shape(text, size))
+        {
+            var glyph = _file.Glyph(letter.Id, size, bold);
+            int left = (pen >> 6) + glyph.Left + bounds.Left, top = ascent - glyph.Top + bounds.Top;
+            for (int y = 0; y < glyph.Height; y++)
+                for (int x = 0; x < glyph.Width; x++)
+                {
+                    int atX = left + x, atY = top + y;
+                    if (atX >= 0 && atY >= 0 && atX < art.Width && atY < art.Height)
+                        alpha[atY * art.Width + atX] |= glyph.Coverage[y * glyph.Width + x];
+                }
+            pen += letter.Advance;
+        }
+        for (int i = 0; i < alpha.Length; i++)
+            art.Pixels[i] = new(colour.R, colour.G, colour.B, alpha[i]);
+        return art;
+    }
+
     public void Dispose()
     {
         _normal.Dispose();
