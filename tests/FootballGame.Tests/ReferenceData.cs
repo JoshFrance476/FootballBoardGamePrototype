@@ -9,6 +9,10 @@ internal static class ReferenceData
 
     public static string ParityPath(string name) => Path.Combine(Folder, "parity", name + ".json");
 
+    /// <summary>Results recorded from the Python game for these tests, where the export has none.</summary>
+    public static string TestDataPath(string name) =>
+        Path.Combine(Folder, "..", "..", "tests", "FootballGame.Tests", "Data", name + ".json");
+
     /// <summary>Tests run from a bin folder deep inside the project: look upwards.</summary>
     private static string Find()
     {
