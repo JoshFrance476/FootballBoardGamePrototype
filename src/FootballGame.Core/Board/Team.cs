@@ -9,6 +9,12 @@ public enum Team
     Away = 1,
 }
 
+public static class TeamExtensions
+{
+    /// <summary>The opposing team.</summary>
+    public static Team Other(this Team team) => team == Team.Home ? Team.Away : Team.Home;
+}
+
 /// <summary>Players only face right or left. A facing is an index into the six
 /// hex directions (clockwise from east), so it's a plain number.</summary>
 public static class Facing
