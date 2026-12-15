@@ -154,6 +154,24 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             DrawFacing(point, way);
     }
 
+    /// <summary>Where an action can take a player and the ball: the player's destinations outlined in the team's
+    /// colour, the ball's circled, and a turn as a yellow facing marker.</summary>
+    public void DrawActionShape(ActionShape shape, Team team)
+    {
+        var colour = settings.TeamColours[team];
+        double inner = HexSize - Scaled(settings.PreviewPlayerInset);
+        foreach (var coord in shape.Players)
+        {
+            painter.Polygon(colour, Corners(Centre(coord), inner), settings.PreviewPlayerWidth);
+            if (shape.EndFacing is { } facing)
+                DrawFacing(Centre(coord), facing, colour);
+        }
+        foreach (var coord in shape.Balls)
+            painter.Circle(settings.BallColour, Centre(coord), Scaled(settings.BallRadius) + 2, settings.PreviewBallWidth + 1);
+        if (shape.Turn && shape.Players.Count == 0)
+            DrawFacing(Centre(shape.From), shape.EndFacing!.Value, settings.Yellow);
+    }
+
     /// <summary>The ball being dragged, centred on a point.</summary>
     public void DrawBallAt(Spot point)
     {
@@ -181,7 +199,11 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         return null;
     }
 
-    private Colour FillOf(Tile tile, Player? player, Board board)
+    private Colour FillOf(Tile tile, Player? player, Board board) => FillColour(settings, tile, player, board);
+
+    /// <summary>A coloured hex's colour (render.tile_fill_colour): its player's team, a goal, the boxes, or
+    /// grass.</summary>
+    public static Colour FillColour(Settings settings, Tile tile, Player? player, Board board)
     {
         if (player != null)
             return (player.IsKeeper ? settings.KeeperColours : settings.TeamColours)[player.Team];

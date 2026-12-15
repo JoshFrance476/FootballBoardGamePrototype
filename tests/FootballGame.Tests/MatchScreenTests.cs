@@ -41,7 +41,7 @@ public sealed class MatchScreenTests(RunningApp running)
 
     /// <summary>The first outfield player of the team to play gets the ball and is clicked on, their first
     /// passing action is chosen, and the mouse goes over its first target.</summary>
-    private static void AimPass(App app, GameScreen screen)
+    internal static void AimPass(App app, GameScreen screen)
     {
         var game = screen.Game;
         var carrier = game.Board.Tiles.First(tile => tile.Player is { IsKeeper: false } player && player.Team == game.ActiveTeam);
@@ -121,12 +121,9 @@ public sealed class MatchScreenTests(RunningApp running)
         settings.AiMoveDelay = 0;
     }, WindowSize);
 
-    /// <summary>A few steps and ends of turn, then full time.</summary>
-    [Fact]
-    public void FullTimeLooksLikePythons() => WithMatch((app, screen) =>
+    /// <summary>What export_screens does after aiming the pass: three turns of one step each.</summary>
+    internal static void PlayAFewSteps(Core.Game game)
     {
-        AimPass(app, screen);
-        var game = screen.Game;
         game.Selected = null;
         game.ChosenAction = null;
         for (int i = 0; i < 3; i++)
@@ -137,7 +134,15 @@ public sealed class MatchScreenTests(RunningApp running)
             game.Perform(new(tile.Coord, Move.Step, game.StepTargets(tile)[0]));
             game.EndTurn();
         }
-        game.Over = true;
+    }
+
+    /// <summary>A few steps and ends of turn, then full time.</summary>
+    [Fact]
+    public void FullTimeLooksLikePythons() => WithMatch((app, screen) =>
+    {
+        AimPass(app, screen);
+        PlayAFewSteps(screen.Game);
+        screen.Game.Over = true;
         AssertLooksLike(app, "17_match_full_time");
         Assert.Single(Directory.GetFiles(app.Replays.Folder));      // saved at full time, and only once
     });

@@ -42,6 +42,12 @@ public sealed class Ranking
         Reset();
     }
 
+    /// <summary>How many computer teams the ladder has.</summary>
+    public int Size => _size;
+
+    /// <summary>The rating between one place and the next.</summary>
+    public double PerPlace => _perPlace;
+
     /// <summary>Your rating.</summary>
     public double Rating { get; private set; }
 

@@ -97,9 +97,5 @@ internal static class SettingsText
         _ => int.TryParse(key, NumberStyles.None, CultureInfo.InvariantCulture, out _) ? key : Quoted(key),
     };
 
-    private static string Quoted(string text)
-    {
-        char quote = text.Contains('\'') && !text.Contains('"') ? '"' : '\'';
-        return quote + text.Replace("\\", @"\\").Replace($"{quote}", $"\\{quote}") + quote;
-    }
+    private static string Quoted(string text) => PythonText.Repr(text);
 }

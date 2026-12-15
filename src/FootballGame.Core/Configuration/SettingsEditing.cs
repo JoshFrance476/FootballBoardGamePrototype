@@ -1,7 +1,7 @@
 namespace FootballGame.Core;
 
 /// <summary>Changing settings from the menus.</summary>
-public static class SettingsEditing
+public static partial class SettingsEditing
 {
     /// <summary>The settings the menus can edit. Only these are saved, and stored with replays.</summary>
     public static readonly IReadOnlyList<string> Editable =

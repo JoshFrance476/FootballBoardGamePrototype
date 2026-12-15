@@ -18,6 +18,9 @@ public static class SettingsFile
             .ToDictionary(p => JsonNamingPolicy.SnakeCaseUpper.ConvertName(p.Name)),
         StringComparer.Ordinal);
 
+    /// <summary>How settings are read and written, for copying parts of them.</summary>
+    internal static JsonSerializerOptions JsonOptions => Options;
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,

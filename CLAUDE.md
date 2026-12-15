@@ -139,6 +139,23 @@ warnings. Josh hasn't played a match in the real window yet.
 - `RankedGameScreen` waits for step 10: `GameScreen` has the virtual `FullTime`, `FullTimeChoice`,
   `LeaveLabel` and `RankedName` it needs.
 
+**Step 10 (every other screen) is done, not committed yet.** All 243 tests pass with no warnings.
+Running the whole suite at once used over 2 GB of memory, so run it in groups (by test class).
+
+| Step 10 piece | Result |
+|---|---|
+| Quick play, Campaign, Settings, Pitch and rules | Screens 02-05 match |
+| Actions editor, New action | Screens 06-07 match |
+| Formation, Campaign team | Screens 08-10 match |
+| Rankings, team view, ranking settings, ranked match | Screens 11, 12 and 22 match |
+| Replays, viewer, timestamps, replay settings | Screens 18-21 match |
+| `SettingsEditing` pitch, formation, numbers, slots, presets and action edits | Ported from `settings.py`. The action edits have unit tests; the rest only through the screens so far |
+
+- Labels that name config.py in Python say settings.json here (the main menu, the Pitch and rules hint,
+  the Actions editor's "Changes save to ..."). The screen tests ignore those strips.
+- Step 11 still to do: Save and Reload on the main menu (greyed out), and the Actions editor's autosave.
+- Bold headings where letters touch differ by a few pixels, so some screen tests allow 40 pixels.
+
 How the tests work: Python results that the export doesn't have are recorded by the scripts
 in `tests/recording/` into `tests/FootballGame.Tests/Data/`. Screens are drawn in a hidden
 window and compared with Python's pictures pixel by pixel.

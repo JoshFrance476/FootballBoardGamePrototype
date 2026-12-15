@@ -39,6 +39,30 @@ public abstract class Screen(App app)
 
     protected virtual void Back() => App.Pop();
 
+    /// <summary>The pitch drawn in this screen's layout units (render.sprite_drawing): the art at the biggest whole
+    /// scale that fits the space, or coloured hexes.</summary>
+    /// <param name="space">Where it fits. Null = between the score and the turn info.</param>
+    internal PitchPainter Pitch(Rectangle? space = null)
+    {
+        var painter = App.Painter;
+        var layout = new PitchLayout(Settings, App.Sprites, painter.View, Sizes.ForMenus(Settings), space);
+        return new PitchPainter(painter, Settings, App.Sprites, layout);
+    }
+
+    /// <summary>Whether the settings can be played with (menu.check_config): why not, or null, and any notes
+    /// about them.</summary>
+    internal (string? Error, List<string> Notes) CheckSettings()
+    {
+        try
+        {
+            return (null, Core.SettingsValidation.Validate(Settings));
+        }
+        catch (Core.SettingsException error)
+        {
+            return (error.Message, []);
+        }
+    }
+
     /// <summary>Called 60 times a second while it's the top screen.</summary>
     public virtual void Update()
     {

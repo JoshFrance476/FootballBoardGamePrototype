@@ -15,6 +15,10 @@ internal static class Looks
                 player.Look = Filled(player.Look, sprites, random);
     }
 
+    /// <summary>Pick anything missing from one player's look (settings.fill_look).</summary>
+    public static void FillOne(PlayerSetup player, SpriteLibrary sprites, Random random) =>
+        player.Look = Filled(player.Look, sprites, random);
+
     /// <summary>A copy of a look with anything missing picked at random (settings.fill_look). Null if there's
     /// nothing in it, as Python leaves a player with no look alone.</summary>
     private static PlayerLook? Filled(PlayerLook? look, SpriteLibrary sprites, Random random)

@@ -46,6 +46,9 @@ public class GameScreen : Screen
     /// <summary>The pause menu's button for leaving the match.</summary>
     public virtual string LeaveLabel => "Quick play menu";
 
+    /// <summary>Who plays each team, if not the CONTROLLERS setting.</summary>
+    protected virtual PerTeam<string>? PlayedBy => null;
+
     /// <summary>The ranked opponent, for the replay.</summary>
     protected virtual string? RankedName => null;
 
@@ -58,7 +61,7 @@ public class GameScreen : Screen
         Ai?.Stop();
         Game = new Game(new Board(Settings));
         Game.StartRecording();
-        Ai = new AiController(Settings);
+        Ai = new AiController(Settings, PlayedBy);
         NewRecording();
     }
 
@@ -375,7 +378,7 @@ public class GameScreen : Screen
     private void DrawHistory(Painter painter, MatchPainter match, int index)
     {
         painter.Fill(Settings.BackgroundColour);
-        DrawFrame(match, _matchRecord, index, Settings);
+        DrawFrame(_ => match, _matchRecord, index, Settings);
         var (x, y) = (match.Layout.Sizes.UiPosition.X, match.Layout.Sizes.UiPosition.Y);
         painter.Text($"Looking back: {_matchRecord.PositionText(index)}", (x, y), U(22), bold: true);
         painter.Text(painter.Fit(_matchRecord.DescribeMove(index), match.Layout.Sizes.Screen.X - 2 * x, U(16)),
@@ -387,11 +390,17 @@ public class GameScreen : Screen
 
     /// <summary>The pitch, ball and score of a recorded position, with the move that led to it marked: where
     /// the player started (cyan) and where they ended up (yellow). (menu.draw_frame)</summary>
-    public static void DrawFrame(MatchPainter match, Replay record, int index, Settings settings)
+    /// <param name="makeMatch">What draws it, given the settings with the replay's pitch and team names.</param>
+    /// <param name="record">The replay.</param>
+    /// <param name="index">The frame.</param>
+    /// <param name="settings">The game's settings.</param>
+    public static void DrawFrame(Func<Settings, MatchPainter> makeMatch, Replay record, int index, Settings settings)
     {
         var frame = record.Frames[index];
         var (start, end) = (frame.Move?.From, frame.Move?.To);
         var game = record.GameAt(index, settings);
+        var match = makeMatch(game.Settings);
+        settings = game.Settings;
         var borders = new List<(Hex, TileBorder)>();
         if (end is { } to)
             borders.Add((to, new(settings.SelectedColour, settings.SelectedBorderWidth)));

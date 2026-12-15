@@ -15,17 +15,16 @@ public sealed class MainMenu : Screen
         const int w = 280, h = 34, gap = 5, x = (Width - w) / 2, y = 84;
         Rectangle Row(int i) => new(x, y + i * (h + gap), w, h);
 
-        // Greyed out until the screen or job behind it is ported (steps 9 to 11)
+        // Greyed out until saving and reloading are ported (step 11)
         Button NotYet(int row, string label) => new(Row(row), label, () => { }, enabled: () => false);
 
         Widgets.AddRange([
-            // Until the Quick play screen is ported (step 10), this starts a match straight away
-            new Button(Row(0), "Quick play", () => app.Push(new GameScreen(app)), enabled: () => _error == null),
-            NotYet(1, "Campaign"),
-            NotYet(2, "Replays"),
-            NotYet(3, "Settings"),
-            NotYet(4, "Pitch and rules"),
-            NotYet(5, "Actions"),
+            new Button(Row(0), "Quick play", () => app.Push(new QuickPlayScreen(app))),
+            new Button(Row(1), "Campaign", () => app.Push(new CampaignScreen(app))),
+            new Button(Row(2), "Replays", () => app.Push(new ReplayListScreen(app))),
+            new Button(Row(3), "Settings", () => app.Push(new SettingsScreen(app))),
+            new Button(Row(4), "Pitch and rules", () => app.Push(new RulesScreen(app))),
+            new Button(Row(5), "Actions", () => app.Push(new ActionsScreen(app))),
             NotYet(6, "Save to settings.json"),
             NotYet(7, "Reload from settings.json"),
             new Button(Row(8), "Quit", app.Quit),
@@ -41,17 +40,7 @@ public sealed class MainMenu : Screen
         // Esc on the main menu does nothing
     }
 
-    public override void Update()
-    {
-        try
-        {
-            (_notes, _error) = (SettingsValidation.Validate(Settings), null);
-        }
-        catch (SettingsException error)
-        {
-            (_notes, _error) = ([], error.Message);
-        }
-    }
+    public override void Update() => (_error, _notes) = CheckSettings();
 
     public override void Draw(Painter painter)
     {

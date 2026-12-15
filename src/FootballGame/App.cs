@@ -59,6 +59,17 @@ public sealed class App : Microsoft.Xna.Framework.Game
 
     // --- The stack of screens ---
 
+    private Ranking? _ranking;
+
+    /// <summary>The ranking ladder (menu.ladder): made on first use, and started again if the settings it was made
+    /// from have changed. Rankings aren't saved, so a new ladder starts each time the game does.</summary>
+    public Ranking Ladder()
+    {
+        if (_ranking == null || _ranking.OutOfDate)
+            _ranking = new Ranking(Settings);
+        return _ranking;
+    }
+
     public Screen? Top => _stack.Count > 0 ? _stack[^1] : null;
 
     /// <summary>How many screens are on the stack.</summary>
@@ -82,7 +93,9 @@ public sealed class App : Microsoft.Xna.Framework.Game
         base.Initialize();
         _painter = new(GraphicsDevice, Settings, Path.Combine(AssetsFolder, "fonts"));
         _sprites = new(GraphicsDevice, AssetsFolder);
-        // Players without a look, or whose look isn't in the art any more, get a random one
+        // Players without a valid shirt number get a free one, and players without a look, or whose look isn't in
+        // the art any more, get a random one (settings.py does both when it's loaded)
+        SettingsEditing.AssignNumbers(Settings, Random.Shared);
         FootballGame.Sprites.Looks.Fill(Settings, _sprites, Random.Shared);
         if (_hidden)
             return;

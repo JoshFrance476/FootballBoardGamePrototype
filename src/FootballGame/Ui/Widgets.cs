@@ -138,15 +138,23 @@ public class Stepper : IWidget
     }
 
     public Rectangle Rect { get; }
-    public Rectangle Plus { get; }
-    public Rectangle ValueRect { get; }
-    public Rectangle Minus { get; }
+    public Rectangle Plus { get; protected init; }
+    public Rectangle ValueRect { get; protected init; }
+    public Rectangle Minus { get; protected init; }
+
+    protected double? Low => _low;
+    protected double? High => _high;
+    protected Func<double> Get => _get;
+    protected Func<double, string> Show => _show;
 
     /// <summary>Change the value by a number of steps.</summary>
-    protected void Change(int steps)
+    protected void Change(int steps) => Change(steps, _step);
+
+    /// <summary>Change the value by a number of steps of a given size.</summary>
+    protected void Change(int steps, double step)
     {
         // Rounded, because adding 0.05 over and over drifts
-        double value = Math.Round(_get() + steps * _step, 4, MidpointRounding.ToEven);
+        double value = Math.Round(_get() + steps * step, 4, MidpointRounding.ToEven);
         value = Math.Min(_high ?? value, Math.Max(_low ?? value, value));
         if (value != _get())
             _set(value);
@@ -165,7 +173,7 @@ public class Stepper : IWidget
         return false;
     }
 
-    public void Draw(Painter painter)
+    public virtual void Draw(Painter painter)
     {
         var settings = painter.Settings;
         bool enabled = _enabled();
@@ -268,7 +276,8 @@ public sealed class TextBox(Rectangle rect, Func<string> get, Action<string> onS
         return true;
     }
 
-    private void Commit()
+    /// <summary>Keep what was typed, and stop editing.</summary>
+    public void Commit()
     {
         Editing = false;
         if (Draft != get())

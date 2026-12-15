@@ -220,7 +220,7 @@ public sealed class Painter : IDisposable
     }
 
     /// <summary>Text cut short with "..." to fit in a width.</summary>
-    public string Fit(string text, int width, int size = 15, bool bold = false)
+    public string Fit(string text, double width, int size = 15, bool bold = false)
     {
         if (TextSize(text, size, bold).X <= width)
             return text;
