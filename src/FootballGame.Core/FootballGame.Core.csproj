@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The rules, AI and data formats. Must never reference MonoGame. -->
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FootballGame.Tests" />
+  </ItemGroup>
+
+</Project>

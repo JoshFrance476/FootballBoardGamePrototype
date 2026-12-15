@@ -1,0 +1,3 @@
+# JSON is compared and rewritten by the game with "\n" line endings,
+# so don't let Git convert it on Windows.
+*.json text eol=lf
