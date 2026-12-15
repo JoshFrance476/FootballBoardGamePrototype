@@ -30,7 +30,7 @@ public static class Challenges
 
     /// <summary>The chance of a tackle on a carrier at `carrier` facing `facing`, from the
     /// tile `from` next to them: in front if it's on the side they face, else behind.</summary>
-    private static double TackleChance(Settings settings, Hex carrier, int facing, Hex from)
+    internal static double TackleChance(Settings settings, Hex carrier, int facing, Hex from)
     {
         int direction = HexMath.Neighbours(carrier).IndexOf(from);
         return settings.TackleChance[HexMath.IsInFront(facing, direction) ? "front" : "behind"];

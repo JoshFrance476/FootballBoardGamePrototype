@@ -14,6 +14,13 @@ public sealed partial class Settings
     /// it was. Only <see cref="SettingsFile"/> uses it.</summary>
     internal System.Text.Json.Nodes.JsonObject Source { get; set; } = [];
 
+    /// <summary>What the AI has worked out from the actions.</summary>
+    internal Ai.ActionFacts? Facts { get; set; }
+
+    /// <summary>Call after editing settings, so anything worked out from the old values is
+    /// forgotten.</summary>
+    public void Changed() => Facts = null;
+
     // --- The pitch ---
 
     /// <summary>Keep both odd, so there's a middle row for the goals and a centre spot.</summary>

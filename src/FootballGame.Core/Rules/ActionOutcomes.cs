@@ -62,7 +62,7 @@ public static class ActionOutcomes
         }
     }
 
-    private static bool MeetsRequirements(Board board, Tile tile, ActionDefinition action)
+    internal static bool MeetsRequirements(Board board, Tile tile, ActionDefinition action)
     {
         foreach (string requirement in action.Requires ?? [])
         {
