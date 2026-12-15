@@ -34,6 +34,9 @@ What comes next, when Josh asks for it:
   formats stay testable without a window.
 - Don't write README files.
 - Commit only when Josh asks.
+- `main` is the game as Josh is happy with it. Put experiments and big features on their own
+  branch, and say which branch you're on before changing anything.
+- Merge, push or delete branches only when Josh asks. Run the tests before merging into `main`.
 
 ## Running the game
 
