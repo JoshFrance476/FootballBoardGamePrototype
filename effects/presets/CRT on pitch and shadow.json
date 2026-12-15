@@ -1,0 +1,32 @@
+{
+  "Shadows": {
+    "On": true,
+    "Strength": 0.3,
+    "Falls to": 6,
+    "Length": 0.6,
+    "Softness": 0.95,
+    "Pixels": 1
+  },
+  "Smoothing": {
+    "On": false,
+    "Pitch only": true,
+    "Edges": 0,
+    "Softness": 0
+  },
+  "CRT": {
+    "On": true,
+    "Pitch only": true,
+    "Scanlines": 0.3,
+    "Line size": 1,
+    "Stripes": 0,
+    "Stripe width": 1,
+    "Corners": 0.7,
+    "Brightness": 1.5
+  },
+  "Glow": {
+    "On": false,
+    "Pitch only": true,
+    "Strength": 0.25,
+    "Size": 0.5
+  }
+}

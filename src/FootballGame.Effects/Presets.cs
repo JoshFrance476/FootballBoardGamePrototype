@@ -72,7 +72,9 @@ public sealed class Presets(EffectsLayer layer, string folder)
         var all = new JsonObject();
         foreach (var effect in layer.Effects)
         {
-            var one = new JsonObject { ["On"] = effect.On, [PitchOnly] = effect.PitchOnly };
+            var one = new JsonObject { ["On"] = effect.On };
+            if (!effect.OnGround)
+                one[PitchOnly] = effect.PitchOnly;
             foreach (var setting in effect.Settings)
                 one[setting.Name] = setting.Value;
             all[effect.Name] = one;

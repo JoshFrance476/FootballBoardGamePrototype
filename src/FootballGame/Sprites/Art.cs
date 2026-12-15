@@ -27,6 +27,9 @@ internal sealed class Art(int width, int height)
     /// <summary>Is this pixel part of the picture?</summary>
     public bool IsDrawn(int x, int y) => this[x, y].A > 127;
 
+    /// <summary>The row just below its lowest pixels.</summary>
+    public int Bottom => Array.FindLastIndex(Pixels, pixel => pixel.A > 127) / Width + 1;
+
     /// <summary>Draw another picture on this one, with its top-left corner at (left, top).</summary>
     public void Add(Art other, int left, int top)
     {

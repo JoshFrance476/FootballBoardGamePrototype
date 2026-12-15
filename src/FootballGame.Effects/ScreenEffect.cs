@@ -14,6 +14,10 @@ public abstract class ScreenEffect(string name, bool startsOn = true) : IDisposa
     /// <summary>It only changes the pitch, not the whole window. Text and menus over the pitch are left alone.</summary>
     public bool PitchOnly { get; set; }
 
+    /// <summary>It changes the ground before anything standing on it is drawn, and knows what those things are
+    /// (<see cref="Scene.Objects"/>). It's always only for the pitch.</summary>
+    public virtual bool OnGround => false;
+
     private bool StartsOn { get; } = startsOn;
     public abstract IReadOnlyList<EffectSetting> Settings { get; }
 

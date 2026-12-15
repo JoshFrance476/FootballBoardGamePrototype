@@ -57,13 +57,28 @@ internal sealed class GameEffects : IDisposable
         var painter = _app.Painter;
         painter.AfterPitch = !Layer.WantsPitch ? null
             : pitch => Layer.DrawPitch(pitch.Area, new() { ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field });
+        painter.AfterGround = !Layer.WantsGround ? null
+            : (pitch, standing) => Layer.DrawGround(pitch.Area, new()
+            {
+                ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field,
+                Objects = [.. standing.Select(each => Object(each, pitch.ArtScale))],
+            });
         Layer.Draw(painter.Size, Scene, paint);
         painter.AfterPitch = null;
+        painter.AfterGround = null;
         if (!PanelOpen)
             return;
         painter.Begin();
         _panel.Draw();
         painter.End();
+    }
+
+    private static SceneObject Object(Standing thing, int scale)
+    {
+        var (sprite, at) = (thing.Sprite, thing.At);
+        var corner = at - new Point(sprite.Pivot.X * scale, sprite.Pivot.Y * scale);
+        int foot = corner.Y + (sprite.Bottom - thing.FootRise) * scale;
+        return new(sprite.Texture, new(corner, new(sprite.Size.X * scale, sprite.Size.Y * scale)), new(at.X, foot));
     }
 
     private Scene Scene()

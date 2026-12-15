@@ -7,7 +7,8 @@ namespace FootballGame.Effects;
 /// effect that's on changes the picture in turn. When it's off, the game draws straight to the window.
 ///
 /// Effects that are only for the pitch are used part of the way through the frame, when the pitch is finished but
-/// nothing has been drawn over it yet (<see cref="DrawPitch"/>).</summary>
+/// nothing has been drawn over it yet (<see cref="DrawPitch"/>). Effects on the ground are used before that, before
+/// the players are drawn (<see cref="DrawGround"/>).</summary>
 public sealed class EffectsLayer : IDisposable
 {
     private readonly GraphicsDevice _device;
@@ -23,7 +24,7 @@ public sealed class EffectsLayer : IDisposable
         // The frame has to keep what's on it while the pitch's effects are worked out
         (_frame, _even, _odd) = (new(device, keeps: true), new(device), new(device));
         (_pitch, _pitchEven, _pitchOdd, _pitchChanged) = (new(device), new(device), new(device), new(device));
-        Effects = [new Smoothing(device), new Crt(device), new Glow(device)];
+        Effects = [new Shadows(device), new Smoothing(device), new Crt(device), new Glow(device)];
     }
 
     /// <summary>The switch for all of it.</summary>
@@ -58,7 +59,7 @@ public sealed class EffectsLayer : IDisposable
             _drawing = false;
         }
 
-        var effects = OnFor(pitch: false);
+        var effects = OnFor(Stage.Screen);
         if (effects.Count == 0)     // they were all for the pitch
             ScreenEffect.Fill(_batch, picture, window, size, null, SamplerState.PointClamp);
         else
@@ -66,15 +67,26 @@ public sealed class EffectsLayer : IDisposable
     }
 
     /// <summary>There are effects on that are only for the pitch, so DrawPitch is needed.</summary>
-    public bool WantsPitch => On && OnFor(pitch: true).Count > 0;
+    public bool WantsPitch => On && OnFor(Stage.Pitch).Count > 0;
+
+    /// <summary>There are effects on the ground, so DrawGround is needed.</summary>
+    public bool WantsGround => On && OnFor(Stage.Ground).Count > 0;
 
     /// <summary>Use the pitch's effects on what's been drawn so far. Call it while the game is drawing its frame, once
     /// the pitch is finished, and with nothing waiting to be drawn.</summary>
     /// <param name="area">Where the pitch is, in the window's pixels.</param>
     /// <param name="scene">What the effects can know, with positions in the window's pixels.</param>
-    public void DrawPitch(Rectangle area, Scene scene)
+    public void DrawPitch(Rectangle area, Scene scene) => DrawPart(Stage.Pitch, area, scene);
+
+    /// <summary>Use the effects on the ground, the same way. Call it before drawing the things standing on it, with
+    /// them in the scene.</summary>
+    public void DrawGround(Rectangle area, Scene scene) => DrawPart(Stage.Ground, area, scene);
+
+    private void DrawPart(Stage stage, Rectangle area, Scene scene)
     {
-        if (!_drawing || !WantsPitch || _device.GetRenderTargets().FirstOrDefault().RenderTarget is not RenderTarget2D frame)
+        var effects = OnFor(stage);
+        if (!_drawing || !On || effects.Count == 0
+            || _device.GetRenderTargets().FirstOrDefault().RenderTarget is not RenderTarget2D frame)
             return;
         area = Rectangle.Intersect(area, frame.Bounds);
         if (area.IsEmpty)
@@ -85,13 +97,23 @@ public sealed class EffectsLayer : IDisposable
         var pitch = _pitch.Get(size);
         Copy(frame, area, pitch, new(Point.Zero, size));
         var changed = _pitchChanged.Get(size);
-        scene = scene with { ArtCorner = scene.ArtCorner - area.Location, WindowHeight = frame.Height };
-        Run(OnFor(pitch: true), pitch, scene, changed, _pitchEven, _pitchOdd);
+        scene = scene with
+        {
+            ArtCorner = scene.ArtCorner - area.Location, WindowHeight = frame.Height,
+            Objects = [.. scene.Objects.Select(thing => thing with
+            {
+                Area = new(thing.Area.Location - area.Location, thing.Area.Size), Ground = thing.Ground - area.Location,
+            })],
+        };
+        Run(effects, pitch, scene, changed, _pitchEven, _pitchOdd);
         Copy(changed, new(Point.Zero, size), frame, area);
     }
 
-    private List<ScreenEffect> OnFor(bool pitch) =>
-        [.. Effects.Where(effect => effect.On && effect.PitchOnly == pitch)];
+    /// <summary>When in the frame an effect is used.</summary>
+    private enum Stage { Ground, Pitch, Screen }
+
+    private List<ScreenEffect> OnFor(Stage stage) => [.. Effects.Where(effect => effect.On && stage ==
+        (effect.OnGround ? Stage.Ground : effect.PitchOnly ? Stage.Pitch : Stage.Screen))];
 
     /// <summary>Use effects one after another. The last one draws on the output.</summary>
     private void Run(List<ScreenEffect> effects, RenderTarget2D picture, Scene scene, RenderTarget2D? output,

@@ -199,16 +199,19 @@ off, and while they're off the game draws straight to the window, exactly as it 
   settings never go in `settings.json`. To remove them all, delete `src/FootballGame.Effects/`,
   `src/FootballGame/Effects/`, `effects/` and `.config/`, and their references in the solution and
   `FootballGame.csproj`, then the code that stops building (`_effects` in `App`), `ArtPixels`
-  in `Screen` and `GameScreen`, `PitchDone` and `AfterPitch` in `Painter` and where they're used, and
-  `Area` in `PitchLayout`.
+  in `Screen` and `GameScreen`, `PitchDone`, `AfterPitch`,
+  `GroundDone` and `AfterGround` in `Painter` and where they're used, `Area` in `PitchLayout`, and
+  `Bottom` in `Sprite`.
 - **To add an effect:** make a `ScreenEffect` like `Crt`, and put it in `EffectsLayer.Effects`. The
   panel and presets find its settings by themselves.
 - **Shaders** are `.fx` files in `Shaders/`, compiled by the build with `mgfxc`, the tool in
   `.config/dotnet-tools.json`.
 - **Scanlines line up with the art:** "Auto" line size is the size the match's art is drawn at.
-- **For shadows and lights later,** `Scene` has room for layers and the objects on the pitch. The
-  game doesn't fill those in yet: `MatchPainter` would have to draw the pitch, players and UI
-  separately.
+- **Shadows** are drawn on the ground before the players (`OnGround`): `PitchPainter.DrawPlayers`
+  calls `painter.GroundDone` with the players and ball it's about to draw. Each one's shadow is a
+  stack of flat discs, one for each row of its sprite, so new art needs nothing extra. Only the art
+  has shadows, not coloured hexes. They fall on the ground, never on other players.
+- **For lights later,** `Scene.Objects` already says what's on the pitch and where.
 - Nothing bends the picture yet. An effect that does must bend mouse positions too.
 
 ## The AI

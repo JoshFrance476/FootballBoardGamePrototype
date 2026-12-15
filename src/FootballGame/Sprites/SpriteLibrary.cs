@@ -81,7 +81,7 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
         if (_sprites.TryGetValue(key, out var sprite))
             return sprite;
         var (art, pivot) = make();
-        return _sprites[key] = new(art.ToTexture(device), pivot);
+        return _sprites[key] = new(art.ToTexture(device), pivot) { Bottom = art.Bottom };
     }
 
     // --- Sprites ---

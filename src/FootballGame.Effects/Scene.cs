@@ -15,19 +15,13 @@ public sealed record Scene
     /// <summary>A place where one of the art's pixels has its top-left corner, in the picture's pixels.</summary>
     public Point ArtCorner { get; init; }
 
-    // For effects that need more than the finished picture, such as shadows and lights. The game doesn't fill
-    // these in yet, as nothing uses them.
-
-    /// <summary>Parts of the frame on pictures of their own, by name.</summary>
-    public IReadOnlyDictionary<string, Texture2D> Layers { get; init; } = new Dictionary<string, Texture2D>();
-
-    /// <summary>The things standing on the ground, the furthest back first.</summary>
+    /// <summary>The things standing on the ground, the furthest back first. Only effects on the ground are told.</summary>
     public IReadOnlyList<SceneObject> Objects { get; init; } = [];
 }
 
 /// <summary>Something standing on the ground.</summary>
 /// <param name="Picture">What it looks like.</param>
-/// <param name="Area">Where it's drawn, in the window's pixels.</param>
-/// <param name="Ground">Where it touches the ground, in the window's pixels.</param>
+/// <param name="Area">Where it's drawn, in the picture's pixels.</param>
+/// <param name="Ground">Where the middle of it touches the ground, in the picture's pixels.</param>
 /// <param name="Flipped">It's drawn facing the other way.</param>
 public readonly record struct SceneObject(Texture2D Picture, Rectangle Area, Point Ground, bool Flipped = false);

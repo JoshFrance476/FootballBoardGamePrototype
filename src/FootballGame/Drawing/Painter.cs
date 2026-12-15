@@ -1,10 +1,18 @@
 using FontStashSharp;
 using FootballGame.Core;
+using FootballGame.Sprites;
 using FootballGame.Text;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace FootballGame.Drawing;
+
+/// <summary>A player or the ball, standing on the pitch.</summary>
+/// <param name="Sprite">What it looks like.</param>
+/// <param name="At">Where its pivot goes, in pixels.</param>
+/// <param name="FootRise">How far above its lowest pixel the middle of its foot is, in the art's pixels. It's seen
+/// a little from above, so the front edge is lower.</param>
+internal readonly record struct Standing(Sprite Sprite, Point At, int FootRise);
 
 /// <summary>Draws shapes and text on the canvas.
 ///
@@ -80,6 +88,20 @@ public sealed class Painter : IDisposable
     /// <summary>Called when a screen has finished its pitch, before it draws anything over it. For effects that only
     /// change the pitch. Null = none.</summary>
     internal Action<PitchLayout>? AfterPitch { get; set; }
+
+    /// <summary>Called when the ground is finished, before the players and ball are drawn on it, with what they'll
+    /// be. For shadows. Null = none.</summary>
+    internal Action<PitchLayout, IReadOnlyList<Standing>>? AfterGround { get; set; }
+
+    /// <summary>The ground is finished, and these will be drawn on it.</summary>
+    internal void GroundDone(PitchLayout layout, IReadOnlyList<Standing> standing)
+    {
+        if (AfterGround == null)
+            return;
+        _batch.End();
+        AfterGround(layout, standing);
+        StartBatch();
+    }
 
     /// <summary>The pitch is finished.</summary>
     public void PitchDone(PitchLayout layout)

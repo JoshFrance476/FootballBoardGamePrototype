@@ -29,6 +29,9 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         public Hex? Find(Core.Board board) => FromBoard ? board.Ball : Coord;
     }
 
+    // For shadows (Standing.FootRise): half the depth of the players' bases, and of the ball
+    private const int PlayerFootRise = 10, BallFootRise = 3;
+
     public PitchLayout Layout => layout;
 
     private double HexSize => layout.HexSize;
@@ -113,15 +116,19 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     {
         if (!layout.UsesArt)
             return;
+        var standing = new List<Standing>();
         foreach (var tile in board.Tiles.Where(tile => tile.Player != null && tile.Coord != hidden)
                                         .OrderBy(tile => tile.Coord.R).ThenBy(tile => tile.Coord.Q))
         {
             var player = tile.Player!;
-            PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt)
-                .Draw(painter, layout.CentrePixel(tile.Coord), layout.ArtScale);
+            standing.Add(new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt),
+                             layout.CentrePixel(tile.Coord), PlayerFootRise));
         }
         if ((ball ?? BallAt.Board).Find(board) is { } at)
-            DrawBall(at, board);
+            standing.Add(new(sprites.Ball, BallPixel(at, board), BallFootRise));
+        painter.GroundDone(layout, standing);
+        foreach (var each in standing)
+            each.Sprite.Draw(painter, each.At, layout.ArtScale);
     }
 
     /// <summary>Wash a see-through colour over a tile.</summary>
@@ -269,13 +276,17 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             painter.Circle(settings.BallColour, Centre(coord), Scaled(settings.BallRadius));
             return;
         }
+        sprites.Ball.Draw(painter, BallPixel(coord, board), layout.ArtScale);
+    }
+
+    /// <summary>With the art: where the ball's pivot goes, in pixels.</summary>
+    private Point BallPixel(Hex coord, Board? board)
+    {
         var at = layout.CentrePixel(coord);
-        if (board?.PlayerAt(coord) is { } holder)
-        {
-            var offset = sprites.CarryOffset(ShirtName(holder.Team, holder.Shirt), holder.Facing);
-            at += new Point(offset.X * layout.ArtScale, offset.Y * layout.ArtScale);
-        }
-        sprites.Ball.Draw(painter, at, layout.ArtScale);
+        if (board?.PlayerAt(coord) is not { } holder)
+            return at;
+        var offset = sprites.CarryOffset(ShirtName(holder.Team, holder.Shirt), holder.Facing);
+        return at + new Point(offset.X * layout.ArtScale, offset.Y * layout.ArtScale);
     }
 
     // --- Previews ---

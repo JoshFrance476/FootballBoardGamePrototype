@@ -15,9 +15,12 @@ internal sealed class EffectsPanel
     private readonly Painter _painter;
     private readonly TextBox _name;
     private readonly List<IWidget> _widgets = [];
-    private readonly List<(string Text, Point At, bool Heading)> _labels = [];
-    private readonly Rectangle _box;
+    private readonly List<(string Text, Point At)> _headings = [], _labels = [];
+    private readonly List<IWidget> _effectWidgets = [];
     private readonly Point _messageAt;
+    private readonly int _effectsTop;
+    private Rectangle _box;
+    private ScreenEffect? _open;        // the one showing its sliders
     private string _newName = "", _preset = "", _message = "";
     private bool _onLeft;
 
@@ -27,7 +30,7 @@ internal sealed class EffectsPanel
         const int left = Margin + Padding, width = Wide - 2 * Padding;
         int y = Margin + Padding;
         Rectangle Part(int from, int wide, int high = Row) => new(left + from, y, wide, high);
-        void Heading(string text) => _labels.Add((text, new(left, y + Row / 2), true));
+        void Heading(string text) => _headings.Add((text, new(left, y + Row / 2)));
 
         Heading("Effects");
         _widgets.Add(new Button(Part(width - 148, 70), () => _onLeft ? "Move >" : "< Move", () => _onLeft = !_onLeft, size: Small));
@@ -37,25 +40,6 @@ internal sealed class EffectsPanel
         _widgets.Add(new Button(Part(0, width, 26), () => layer.On ? "Effects are on (F9)" : "Effects are off (F9)",
                                 () => layer.On = !layer.On, active: () => layer.On, size: 14));
         y += 26 + 12;
-
-        foreach (var effect in layer.Effects)
-        {
-            Heading(effect.Name);
-            _widgets.Add(new Button(Part(width - 50, 50), () => effect.On ? "On" : "Off", () => effect.On = !effect.On,
-                                    active: () => effect.On, size: Small));
-            _widgets.Add(new Button(Part(width - 170, 114), () => effect.PitchOnly ? "Just the pitch" : "Whole screen",
-                                    () => effect.PitchOnly = !effect.PitchOnly, size: Small));
-            y += Row + 4;
-            foreach (var setting in effect.Settings)
-            {
-                _labels.Add((setting.Name, new(left, y + Row / 2), false));
-                // A slider leaves 70 for a label, which isn't enough for these, so they're drawn separately
-                _widgets.Add(new Slider(Part(26, width - 26), "", () => setting.Value, value => setting.Value = value,
-                                        setting.Low, setting.High, show: _ => setting.Text));
-                y += Row;
-            }
-            y += 10;
-        }
 
         Heading("Presets");
         _widgets.Add(new Button(Part(width - 70, 70), "Reset", Reset, size: Small));
@@ -73,9 +57,59 @@ internal sealed class EffectsPanel
         _widgets.Add(new Button(Part(width - 66, 66, 26), "Save", Save, size: Small));
         y += 26 + 6;
         _messageAt = new(left, y + 8);
-        y += 18 + Padding / 2;
-        _box = new(Margin, Margin, Wide, y - Margin);
+        _effectsTop = y + 18 + 6;
+        ArrangeEffects();
     }
+
+    /// <summary>Put the effects under the rest. Only one shows its sliders at a time, as there isn't room for them
+    /// all.</summary>
+    private void ArrangeEffects()
+    {
+        _effectWidgets.Clear();
+        _labels.Clear();
+        const int left = Margin + Padding, width = Wide - 2 * Padding;
+        int y = _effectsTop;
+        Rectangle Part(int from, int wide) => new(left + from, y, wide, Row);
+        foreach (var effect in _effects.Layer.Effects)
+        {
+            bool open = effect == _open;
+            _effectWidgets.Add(new Button(Part(0, 102), (open ? "- " : "+ ") + effect.Name, () => Open(open ? null : effect),
+                                          size: 14));
+            if (!effect.OnGround)       // those are always just for the pitch
+                _effectWidgets.Add(new Button(Part(width - 170, 114), () => effect.PitchOnly ? "Just the pitch" : "Whole screen",
+                                              () => effect.PitchOnly = !effect.PitchOnly, size: Small));
+            _effectWidgets.Add(new Button(Part(width - 50, 50), () => effect.On ? "On" : "Off", () => Switch(effect),
+                                          active: () => effect.On, size: Small));
+            y += Row + 4;
+            if (!open)
+                continue;
+            foreach (var setting in effect.Settings)
+            {
+                _labels.Add((setting.Name, new(left + 8, y + Row / 2)));
+                // A slider leaves 70 for a label, which isn't enough for these, so they're drawn separately
+                _effectWidgets.Add(new Slider(Part(30, width - 30), "", () => setting.Value, value => setting.Value = value,
+                                              setting.Low, setting.High, show: _ => setting.Text));
+                y += Row;
+            }
+            y += 8;
+        }
+        _box = new(Margin, Margin, Wide, y + Padding - 4 - Margin);
+    }
+
+    private void Open(ScreenEffect? effect)
+    {
+        _open = effect;
+        ArrangeEffects();
+    }
+
+    /// <summary>Turn an effect on or off. Turning it on opens it, as its sliders are probably wanted next.</summary>
+    private void Switch(ScreenEffect effect)
+    {
+        effect.On = !effect.On;
+        if (effect.On)
+            Open(effect);
+    }
+
 
     /// <summary>The panel's layout, against the side of the window it's on.</summary>
     private View View
@@ -151,6 +185,9 @@ internal sealed class EffectsPanel
 
     // --- Input and drawing ---
 
+    /// <summary>A copy, as a click can change them.</summary>
+    private List<IWidget> AllWidgets() => [.. _widgets, .. _effectWidgets];
+
     /// <summary>Use an event, with its position in the window's pixels. True if it did.</summary>
     public bool Handle(InputEvent input)
     {
@@ -161,7 +198,7 @@ internal sealed class EffectsPanel
         }
         bool typed = _name.Editing && input.Pressed(Key.Enter);
         using (_painter.Use(View))
-            foreach (var widget in _widgets)
+            foreach (var widget in AllWidgets())
                 if (widget.Handle(input))
                 {
                     if (typed)
@@ -184,9 +221,11 @@ internal sealed class EffectsPanel
         {
             _painter.Rect(settings.FullTimePanelColour, _box, radius: settings.ButtonRadius);
             _painter.Rect(settings.TooltipBorderColour, _box, 1, settings.ButtonRadius);
-            foreach (var (text, at, heading) in _labels)
-                _painter.Text(text, at, heading ? 17 : 14, anchor: Anchor.MidLeft, bold: heading);
-            foreach (var widget in _widgets)
+            foreach (var (text, at) in _headings)
+                _painter.Text(text, at, 17, anchor: Anchor.MidLeft, bold: true);
+            foreach (var (text, at) in _labels)
+                _painter.Text(text, at, 14, anchor: Anchor.MidLeft);
+            foreach (var widget in AllWidgets())
                 widget.Draw(_painter);
             if (_newName == "" && !_name.Editing)
                 _painter.Text("Name for a new preset", (_box.Left + Padding + 8, _messageAt.Y - 27), 14,

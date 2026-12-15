@@ -9,6 +9,9 @@ namespace FootballGame.Sprites;
 /// else, like the centre of a tile.</summary>
 public sealed record Sprite(Texture2D Texture, Point Pivot)
 {
+    /// <summary>How far down its lowest visible pixels go: the row just below them.</summary>
+    public int Bottom { get; init; } = Texture.Height;
+
     public Point Size => new(Texture.Width, Texture.Height);
 
     /// <summary>Draw it with its pivot on a point.</summary>
