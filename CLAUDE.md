@@ -147,7 +147,7 @@ it was in.
   1920 x 1080 if it fits, otherwise maximised. It can be resized; F11 toggles
   fullscreen.
 - **Pixel-perfect art.** Sprites are drawn at a whole-number scale with point
-  sampling, on whole pixels. Never scale art by a fraction.
+  sampling, on whole pixels. Never scale art by a fraction. Markers are the exception (see Sprites).
 - **Menu screens** are laid out in 800 x 600 layout units, drawn as big as fits
   and centred. Text is rendered at its real pixel size so it stays sharp, and
   mouse positions are mapped back into layout units.
@@ -170,7 +170,14 @@ it was in.
   on), then the overlay. The grid's and overlay's pivots go on the field's.
 - **Tile positions** come from the grid's measurements (overridable from the
   grid's JSON). Clicks are found by cube rounding.
-- **Highlights** are `ui/highlight.png`, tinted. "Filled" tints colour the
+- **Markers** (`assets/markers/`) aren't pixel art. They're drawn big and shrunk smoothly to the
+  size needed (`SpriteLibrary.Marker`), so Josh can design them in any style. The canvas for a tile
+  is 432 x 496 (54 x 62 of the art's pixels, at 8x), with the middle of the tile in the middle.
+  Draw them in white to be tinted. A json is only needed to change `"scale"` (8), `"pivot"` (the
+  middle) or `"tint"` (true). If a marker's png is missing, the game draws what it did before.
+  Every tile outline uses `markers/highlight.png`. Direction arrows and ball markers are still drawn
+  by code, until Josh designs them.
+- **Filled highlights**, and outlines if there's no marker, are `ui/highlight.png`, tinted. "Filled" tints colour the
   inside too, found by a 4-way flood fill from the edges (a diagonal fill leaks
   through pixel-art outlines).
 - **Players** are layered on one shared pivot: the team's shirt

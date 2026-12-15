@@ -12,7 +12,9 @@ namespace FootballGame.Sprites;
 /// it's the centre of the tile they're on. A sprite without a json gets its middle pixel.
 ///
 /// Every picture made from one (flipped, filled in, stacked into a player) is kept, so asking for it again
-/// is free.</summary>
+/// is free.
+///
+/// Markers are the exception: see <see cref="Marker"/>.</summary>
 public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDisposable
 {
     // Where the art the game uses is in the assets folder
@@ -88,10 +90,7 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
 
     public Sprite Ball => Make(BallName, () => Original(BallName));
 
-    /// <summary>The outline round the selected tile, in its own colours.</summary>
-    public Sprite Highlight => Make(HighlightName, () => Original(HighlightName));
-
-    /// <summary>The same outline in plain white, to be tinted.</summary>
+    /// <summary>The pixel-art outline of a tile in plain white, to be tinted.</summary>
     /// <param name="filled">The whole hexagon, not just its outline.</param>
     public Sprite HighlightShape(bool filled) => Make((HighlightName, filled), () =>
     {
@@ -117,6 +116,35 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
 
     /// <summary>The size of the pitch art, unscaled.</summary>
     public Point PitchSize => new(Original(Field).Art.Width, Original(Field).Art.Height);
+
+    // --- Markers ---
+
+    /// <summary>Something marking a tile that isn't pixel art: a big picture from the markers folder, shrunk smoothly to
+    /// the size it's needed. Null if it isn't there.
+    ///
+    /// Its json is optional, and can say: "scale", how many of its pixels are one of the art's (8). "pivot", the point
+    /// that goes on the middle of the tile (its middle). "tint", whether the game colours it in (true).</summary>
+    /// <param name="name">Its name in the markers folder.</param>
+    /// <param name="artScale">How many pixels each of the art's pixels is drawn as.</param>
+    /// <returns>The marker, to be drawn at scale 1 on the pixel where the tile's other art goes, and whether to tint
+    /// it.</returns>
+    public (Sprite Sprite, bool Tint)? Marker(string name, int artScale)
+    {
+        name = "markers/" + name;
+        if (!_sprites.TryGetValue((name, artScale), out var sprite))
+        {
+            if (!Exists(name))
+                return null;
+            var (art, pivot) = Original(name);
+            double scale = artScale / (Info(name, "scale")?.GetDouble() ?? 8);
+            // Pixel art's pivot is a whole pixel, and the middle of the tile is half way across it, at its top
+            var (pixels, size, corner) = SmoothArt.Shrink(art, scale, artScale / 2.0 - pivot.X * scale, -pivot.Y * scale);
+            var texture = new Texture2D(device, size.X, size.Y);
+            texture.SetData(pixels);
+            _sprites[(name, artScale)] = sprite = new(texture, Point.Zero - corner);
+        }
+        return (sprite, Info(name, "tint")?.GetBoolean() ?? true);
+    }
 
     // --- Players ---
 

@@ -100,15 +100,22 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
                 Highlight(coord, NoAlpha(border.Colour));
         }
         foreach (var coord in selected)
-            sprites.Highlight.Draw(painter, layout.CentrePixel(coord), layout.ArtScale);
+            Highlight(coord, NoAlpha(settings.SelectedColour));
     }
 
     /// <summary>The highlight's shape in a colour on a tile (art only): just its outline, or the whole hexagon.</summary>
     private void Highlight(Hex coord, Colour colour, bool filled = false) =>
         HighlightAt(layout.CentrePixel(coord), colour, filled);
 
-    private void HighlightAt(Point pixel, Colour colour, bool filled = false) =>
-        sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
+    /// <summary>Outlines use the smooth highlight marker, or the pixel-art one if there isn't a marker. The whole
+    /// hexagon is always the pixel-art one's, filled in: a marker needn't be a closed shape that can be filled.</summary>
+    private void HighlightAt(Point pixel, Colour colour, bool filled = false)
+    {
+        if (!filled && sprites.Marker("highlight", layout.ArtScale) is var (marker, tint))
+            marker.Draw(painter, pixel, 1, tint ? colour : null);
+        else
+            sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
+    }
 
     /// <summary>With the art: the players, top row first so lower ones overlap the ones above, then the ball.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
