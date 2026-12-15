@@ -377,8 +377,26 @@ public sealed class ActionsScreen : Screen
         return false;
     }
 
-    // Python saves the actions to config.py here, after every change (settings.autosave_actions). That comes with
-    // the rest of saving, in port step 11.
+    /// <summary>Save changes to the actions straight away (not while a name is being typed).</summary>
+    public override void Update()
+    {
+        if (Widgets.OfType<TextBox>().Any(box => box.Editing))
+            return;
+        List<string> written;
+        try
+        {
+            written = SettingsEditing.AutosaveActions(Settings, App.SettingsPath);
+        }
+        catch (SettingsException error)     // keep the edits in memory if saving goes wrong
+        {
+            _message = $"Couldn't save the actions to settings.json: {error.Message}";
+            return;
+        }
+        var extra = written.Where(name => !SettingsEditing.ActionSettings.Contains(name)).ToList();
+        if (extra.Count > 0)
+            _message = "Also saved " + string.Join(" and ", extra.Select(name => name == "INITIAL_SETUP" ? "the formation" : "the presets"))
+                       + ", which used the old action names.";
+    }
 
     // --- Drawing ---
 

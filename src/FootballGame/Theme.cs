@@ -14,8 +14,15 @@ public sealed class Theme
     public Theme(Settings settings)
     {
         _settings = settings;
-        foreach (string name in settings.DarkModeColours.Keys)
-            _normal[name] = SettingsFile.GetColour(settings, name);
+        Reloaded();
+    }
+
+    /// <summary>The settings were just read from the file again, so their colours are the normal ones.</summary>
+    public void Reloaded()
+    {
+        _normal.Clear();
+        foreach (string name in _settings.DarkModeColours.Keys)
+            _normal[name] = SettingsFile.GetColour(_settings, name);
         Apply();
     }
 

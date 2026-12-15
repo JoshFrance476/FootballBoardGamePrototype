@@ -43,13 +43,13 @@ public sealed class UiTests(RunningApp running)
         RunningApp.AssertLooksLike(app, Picture("note"), allowed: 20);
     }, size: new(1920, 1009));
 
-    /// <summary>All but the buttons with new names, or that lead somewhere that isn't ported yet.</summary>
+    /// <summary>All but Save and Reload, which name settings.json instead of config.py.</summary>
     [Fact]
     public void MainMenuLooksLikePythons() => running.With(app =>
     {
         app.Push(new MainMenu(app));
         app.Top!.Update();
-        RunningApp.AssertLooksLike(app, Picture("main_menu_dark"), allowed: 20, new Rectangle(540, 120, 420, 468));
+        RunningApp.AssertLooksLike(app, Picture("main_menu_dark"), allowed: 20, new Rectangle(540, 470, 420, 125));
     }, settings => settings.DarkMode = true, new(1500, 900));
 
     [Fact]

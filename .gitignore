@@ -11,3 +11,4 @@ __pycache__/
 
 # Finished matches, saved by the game
 /replays/
+/settings.json.bak

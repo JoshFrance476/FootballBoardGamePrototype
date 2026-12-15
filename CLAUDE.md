@@ -153,8 +153,23 @@ Running the whole suite at once used over 2 GB of memory, so run it in groups (b
 
 - Labels that name config.py in Python say settings.json here (the main menu, the Pitch and rules hint,
   the Actions editor's "Changes save to ..."). The screen tests ignore those strips.
-- Step 11 still to do: Save and Reload on the main menu (greyed out), and the Actions editor's autosave.
 - Bold headings where letters touch differ by a few pixels, so some screen tests allow 40 pixels.
+
+**Step 11 (settings editing) is done and committed to `main`.** All 256 tests pass with no warnings.
+That finishes the port: the game is an exact copy of the Python one.
+
+| Step 11 piece | Result |
+|---|---|
+| Save (`SettingsEditing.Save`) | Writes only the editable settings that differ from the file on disk, keeps the rest of the file as it is, checks it reads back, keeps `settings.json.bak` |
+| Unsaved changes | `Settings.Saved` holds each editable setting as JSON when the file is read or saved. New numbers and looks count, as in Python |
+| Reload (`App.RevertSettings`) | Reads the file into the same `Settings` object, puts the theme back, and fills in numbers and looks again |
+| Actions autosave | Saves the actions (and a formation or presets a rename would break) while the settings are valid, without a `.bak` |
+
+- Where Python's Reload stops the game if config.py has gone wrong, the C# main menu keeps the edits and
+  says why ("Couldn't reload: ..."). Saving to a broken file says why too, as in Python.
+- Like Python's, Save writes every editable setting whose value differs from the file, so a hand edit to
+  one of those made while the game runs is written over. Hand edits to other settings are kept.
+- Tests give each app its own copy of settings.json (`App`'s `settingsFile`), so they never write the real one.
 
 How the tests work: Python results that the export doesn't have are recorded by the scripts
 in `tests/recording/` into `tests/FootballGame.Tests/Data/`. Screens are drawn in a hidden

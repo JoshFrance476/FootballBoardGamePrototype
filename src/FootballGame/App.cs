@@ -31,10 +31,13 @@ public sealed class App : Microsoft.Xna.Framework.Game
     /// <param name="hidden">For tests: no window to see, no input, and no screen to start with.</param>
     /// <param name="assets">The art and fonts. Null = the assets folder in the game's folder.</param>
     /// <param name="replays">Where finished matches are saved. Null = the replays folder in the game's folder.</param>
-    public App(string folder, Settings settings, bool hidden = false, string? assets = null, string? replays = null)
+    /// <param name="settingsFile">Where Save writes the settings. Null = settings.json in the game's folder.</param>
+    public App(string folder, Settings settings, bool hidden = false, string? assets = null, string? replays = null,
+               string? settingsFile = null)
     {
         _hidden = hidden;
         Folder = folder;
+        SettingsPath = settingsFile ?? Path.Combine(folder, "settings.json");
         AssetsFolder = assets ?? Path.Combine(folder, "assets");
         Replays = new(replays ?? Path.Combine(folder, "replays"));
         Settings = settings;
@@ -49,6 +52,8 @@ public sealed class App : Microsoft.Xna.Framework.Game
     /// <summary>The folder with the game's files in.</summary>
     public string Folder { get; }
     public string AssetsFolder { get; }
+    /// <summary>The settings file, which Save writes and Reload reads.</summary>
+    public string SettingsPath { get; }
     /// <summary>The replay files.</summary>
     public ReplayFiles Replays { get; }
     public Settings Settings { get; }
@@ -88,15 +93,29 @@ public sealed class App : Microsoft.Xna.Framework.Game
 
     // --- The window ---
 
+    // Players without a valid shirt number get a free one, and players without a look, or whose look isn't in the
+    // art any more, get a random one (settings.py does both when it's loaded). They count as unsaved changes.
+    private void FillPlayers()
+    {
+        SettingsEditing.AssignNumbers(Settings, Random.Shared);
+        FootballGame.Sprites.Looks.Fill(Settings, Sprites, Random.Shared);
+    }
+
+    /// <summary>Throw away every edit: read the settings file again. Throws SettingsException, changing nothing,
+    /// if it can't be read.</summary>
+    public void RevertSettings()
+    {
+        SettingsEditing.Revert(Settings, SettingsPath);
+        Theme.Reloaded();
+        FillPlayers();
+    }
+
     protected override void Initialize()
     {
         base.Initialize();
         _painter = new(GraphicsDevice, Settings, Path.Combine(AssetsFolder, "fonts"));
         _sprites = new(GraphicsDevice, AssetsFolder);
-        // Players without a valid shirt number get a free one, and players without a look, or whose look isn't in
-        // the art any more, get a random one (settings.py does both when it's loaded)
-        SettingsEditing.AssignNumbers(Settings, Random.Shared);
-        FootballGame.Sprites.Looks.Fill(Settings, _sprites, Random.Shared);
+        FillPlayers();
         if (_hidden)
             return;
         Sdl.WatchInput();

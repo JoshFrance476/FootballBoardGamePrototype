@@ -100,6 +100,7 @@ public static class SettingsFile
             throw new SettingsException($"settings.json is missing {string.Join(", ", required)}");
         foreach (string name in missing)
             SettingsDefaults.Apply(settings, name);
+        SettingsEditing.RememberSaved(settings);    // as it is in the file: nothing to save yet
         return settings;
     }
 
@@ -168,19 +169,35 @@ public static class SettingsFile
         return message;
     }
 
+    /// <summary>Put every setting of from into to (both the values and what the file held), so whatever
+    /// holds the settings object sees the new values.</summary>
+    internal static void CopyInto(Settings from, Settings to)
+    {
+        foreach (var property in Properties.Values)
+            property.SetValue(to, property.GetValue(from));
+        to.Source = from.Source;
+        to.Saved = from.Saved;
+        to.Changed();
+    }
+
     // --- Writing ---
 
     /// <summary>The settings as the text of a settings file.</summary>
-    public static string ToText(Settings settings)
+    public static string ToText(Settings settings) => ToText(settings, settings.Source, Properties.Keys);
+
+    /// <summary>A file's settings (source) with just some of them (names) set to these settings' values.
+    /// Everything else is left as the file has it.</summary>
+    internal static string ToText(Settings settings, JsonObject source, IEnumerable<string> names)
     {
+        var writing = names.ToHashSet();
         var result = new JsonObject();
-        foreach (var (name, original) in settings.Source)
-            result[name] = Properties.ContainsKey(name)
+        foreach (var (name, original) in source)
+            result[name] = writing.Contains(name) && Properties.ContainsKey(name)
                 ? Merge(original, ValueNode(settings, name), keyOrderMatters: true)
-                : original?.DeepClone();   // not one of ours: leave it alone
+                : original?.DeepClone();   // not being written, or not one of ours: leave it alone
 
         // Settings the file didn't have go in alphabetically, like the rest
-        foreach (string name in Properties.Keys.Where(name => !settings.Source.ContainsKey(name)))
+        foreach (string name in Properties.Keys.Where(name => writing.Contains(name) && !source.ContainsKey(name)))
         {
             int at = 0;
             while (at < result.Count && string.CompareOrdinal(result.GetAt(at).Key, name) < 0)
@@ -190,7 +207,8 @@ public static class SettingsFile
         return ReadableJson.Write(result);
     }
 
-    private static JsonNode? ValueNode(Settings settings, string name)
+    /// <summary>A setting's value as JSON, by its name in the file.</summary>
+    internal static JsonNode? ValueNode(Settings settings, string name)
     {
         var property = Properties[name];
         var options = OptionsFor(property.GetCustomAttribute<JsonConverterAttribute>());

@@ -37,14 +37,20 @@ public sealed class RunningApp : IDisposable
         using var done = new ManualResetEventSlim();
         _jobs.Add(() =>
         {
-            // The real art, and a folder of its own for replays, so tests never save into the real one
-            string replays = Path.Combine(Path.GetTempPath(), "football-test-replays-" + Guid.NewGuid().ToString("N"));
+            // The real art, and a folder of its own for replays and the settings file, so tests never save into
+            // the real ones
+            string folder = Path.Combine(Path.GetTempPath(), "football-test-" + Guid.NewGuid().ToString("N"));
+            string replays = Path.Combine(folder, "replays");
+            string settingsFile = Path.Combine(folder, "settings.json");
             try
             {
+                Directory.CreateDirectory(folder);
+                File.Copy(ReferenceData.SettingsPath, settingsFile);
                 var settings = load?.Invoke() ?? SettingsFile.Load(ReferenceData.SettingsPath);
                 settings.DarkMode = false;
                 change?.Invoke(settings);
-                using var app = new App(ReferenceData.Folder, settings, hidden: true, ReferenceData.AssetsPath, replays);
+                using var app = new App(ReferenceData.Folder, settings, hidden: true, ReferenceData.AssetsPath, replays,
+                                        settingsFile);
                 app.RunOneFrame();
                 app.Painter.Size = size ?? new(1280, 720);
                 use(app);
@@ -53,8 +59,8 @@ public sealed class RunningApp : IDisposable
             {
                 problem = error;
             }
-            if (Directory.Exists(replays))
-                Directory.Delete(replays, recursive: true);
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, recursive: true);
             done.Set();
         });
         done.Wait();

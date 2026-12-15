@@ -1,5 +1,6 @@
 using FootballGame.Core;
 using FootballGame.Screens;
+using FootballGame.Ui;
 using Microsoft.Xna.Framework;
 
 namespace FootballGame.Tests;
@@ -74,6 +75,44 @@ public sealed class MenuScreenTests(RunningApp running)
         var viewer = Viewer(app, SaveReplay(app));
         return [new ReplayListScreen(app), viewer, new ReplaySettingsScreen(app, viewer.Record)];
     });
+
+    // Save and Reload name settings.json instead of config.py
+    [Fact]
+    public void MainMenuLooksLikePythons() => AssertLooksLike("01_main_menu", _ => [], 20, new Rectangle(720, 530, 480, 135));
+
+    /// <summary>Save writes the edits to the app's settings file, and Reload throws them away.</summary>
+    [Fact]
+    public void SaveAndReloadWorkFromTheMainMenu() => running.With(app =>
+    {
+        app.Settings.DarkMode = SettingsFile.Load(app.SettingsPath).DarkMode;     // the tests turn it off
+        var menu = new MainMenu(app);
+        app.Push(menu);
+        menu.Update();
+        // The middles of the Save and Reload buttons, in layout units (rows 6 and 7)
+        Point save = new(400, 84 + 6 * 39 + 17), reload = new(400, 84 + 7 * 39 + 17);
+        string before = File.ReadAllText(app.SettingsPath);
+        Click(menu, save);          // nothing to save: greyed out
+        Assert.Equal(before, File.ReadAllText(app.SettingsPath));
+
+        app.Settings.TurnsPerTeam = 21;
+        Click(menu, save);
+        Assert.Equal(21, SettingsFile.Load(app.SettingsPath).TurnsPerTeam);
+        Assert.Equal(before, File.ReadAllText(app.SettingsPath + ".bak"));
+        Assert.False(SettingsEditing.HasUnsavedChanges(app.Settings));
+
+        app.Settings.TurnsPerTeam = 30;
+        Click(menu, reload);
+        Assert.Equal(30, app.Settings.TurnsPerTeam);        // the first click only asks
+        Click(menu, reload);
+        Assert.Equal(21, app.Settings.TurnsPerTeam);
+        Assert.False(SettingsEditing.HasUnsavedChanges(app.Settings));
+    });
+
+    private static void Click(Screen screen, Point at)
+    {
+        screen.Handle(new(InputKind.MouseDown, at, 1));
+        screen.Handle(new(InputKind.MouseUp, at, 1));
+    }
 
     // "config.py" in Python's hint says settings.json here
     [Fact]

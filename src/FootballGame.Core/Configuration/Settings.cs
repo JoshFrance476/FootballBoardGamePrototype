@@ -14,6 +14,10 @@ public sealed partial class Settings
     /// it was. Only <see cref="SettingsFile"/> uses it.</summary>
     internal System.Text.Json.Nodes.JsonObject Source { get; set; } = [];
 
+    /// <summary>The editable settings as they are in the file, to tell what has changed since (see
+    /// <see cref="SettingsEditing.HasUnsavedChanges"/>). Each is kept as JSON, a copy that edits can't touch.</summary>
+    internal Dictionary<string, System.Text.Json.Nodes.JsonNode?> Saved { get; set; } = [];
+
     /// <summary>What the AI has worked out from the actions.</summary>
     internal Ai.ActionFacts? Facts { get; set; }
 
