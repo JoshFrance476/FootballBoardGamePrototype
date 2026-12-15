@@ -109,6 +109,12 @@ public static class SettingsValidation
                                               ("MATCH_UI_MIN_SCALE", settings.MatchUiMinScale) })
             if (scale is not (>= 0.5 and <= 4))
                 throw Wrong($"{name} must be a number from 0.5 to 4");
+        if (settings.BallPassSpeed is not (> 0 and <= 1000))
+            throw Wrong("BALL_PASS_SPEED must be a number above 0, up to 1000");
+        if (settings.PlayerMoveSpeed is not (> 0 and <= 1000))
+            throw Wrong("PLAYER_MOVE_SPEED must be a number above 0, up to 1000");
+        if (settings.BallPassSpin is not (>= 0 and <= 100))
+            throw Wrong("BALL_PASS_SPIN must be a number from 0 to 100");
         foreach (string name in settings.DarkModeColours.Keys)
             if (!SettingsFile.IsColour(name))
                 throw Wrong($"DARK_MODE_COLOURS: there's no colour called {name} in the settings");

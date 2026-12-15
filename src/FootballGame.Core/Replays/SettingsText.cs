@@ -11,12 +11,12 @@ internal static class SettingsText
 {
     private const int Width = 76;
 
-    /// <summary>The settings the menus edit, each with its value as text.</summary>
+    /// <summary>The settings the menus edit that matter to the match, each with its value as text.</summary>
     public static OrderedDictionary<string, string> Editable(Settings settings)
     {
         var values = JsonNode.Parse(SettingsFile.ToText(settings))!;
         var texts = new OrderedDictionary<string, string>();
-        foreach (string name in SettingsEditing.Editable)
+        foreach (string name in SettingsEditing.Editable.Except(SettingsEditing.PolishSettings))
         {
             var text = new StringBuilder();
             Append(text, values[name], 0, 0);

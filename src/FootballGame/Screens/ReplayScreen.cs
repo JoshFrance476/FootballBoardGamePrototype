@@ -17,10 +17,12 @@ public sealed class ReplayScreen : Screen
     private double _speed = 1.0;            // moves a second
     private double _nextAt;
     private bool _seeking;
+    private readonly MatchAnimation _animation;
 
     public ReplayScreen(App app, string path, Replay record) : base(app)
     {
         (_path, Record) = (path, record);
+        _animation = new(app.Settings);
         const int y1 = 530, y2 = 566, h = 28, bw = 54;
         Rectangle At(int i) => new(20 + i * (bw + 6), y1, bw, h);
 
@@ -180,7 +182,7 @@ public sealed class ReplayScreen : Screen
         var sizes = Sizes.ForMenus(Settings);
         GameScreen.DrawFrame(painter, shown => new MatchPainter(painter, shown, sizes, new PitchPainter(
             painter, shown, App.Sprites, new PitchLayout(shown, App.Sprites, painter.View, sizes, PitchRect()))),
-            Record, Index, Settings);
+            Record, Index, Settings, _animation.Show(Record, Index));
         painter.Text(painter.Fit("Replay - " + Record.WhoPlayed, 300, 14), (10, 6), 14, Settings.FaintTextColour);
 
         // The seek bar, with the timestamps marked on it

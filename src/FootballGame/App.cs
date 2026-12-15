@@ -23,6 +23,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
     private Painter? _painter;
     private Sprites.SpriteLibrary? _sprites;
     private GameEffects? _effects;       // null = none: take this out, and where it's used, to remove them
+    private PolishPanel? _polish;
     private Point _mouse;       // in the window's pixels
 
     private readonly bool _hidden;
@@ -114,6 +115,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
         _painter = new(GraphicsDevice, Settings, Path.Combine(AssetsFolder, "fonts"));
         _sprites = new(GraphicsDevice, AssetsFolder);
         FillPlayers();
+        _polish = new(this);
         if (_hidden)
             return;
         Sdl.WatchInput();
@@ -192,6 +194,8 @@ public sealed class App : Microsoft.Xna.Framework.Game
             _mouse = input.Position;
         if (input.Pressed(Key.F11))
             ToggleFullscreen();
+        else if (_polish!.Handle(input))
+            return;
         else if (_effects?.Handle(input) == true)
             return;
         else if (Top is { } top)
@@ -220,6 +224,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
             _effects.Draw(Paint);
         else
             Paint();
+        _polish!.Draw();        // over the effects, so it stays sharp
         base.Draw(gameTime);
     }
 

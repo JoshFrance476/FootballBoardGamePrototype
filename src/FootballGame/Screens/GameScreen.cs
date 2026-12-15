@@ -38,8 +38,13 @@ public class GameScreen : Screen
     private bool _historyPlaying;
     private long _historyNext;
     private Point? _mouse;
+    private readonly MatchAnimation _animation;
 
-    public GameScreen(App app) : base(app) => Restart();
+    public GameScreen(App app) : base(app)
+    {
+        _animation = new(app.Settings);
+        Restart();
+    }
 
     public override bool IsNative => true;
 
@@ -350,12 +355,13 @@ public class GameScreen : Screen
     {
         var match = Match();
         var sizes = match.Layout.Sizes;
+        var motion = _animation.Show(_matchRecord, Viewing);
         if (_history is { } shown)
-            DrawHistory(painter, match, shown);
+            DrawHistory(painter, match, shown, motion);
         else
         {
             var route = !Game.Over && !AiTurn ? Game.FindHoverRoute() : null;
-            match.Draw(Game, AiTurn, Ai.Highlight, Game.Over ? FullTime() : null, route);
+            match.Draw(Game, AiTurn, Ai.Highlight, Game.Over ? FullTime() : null, route, motion);
         }
         if (!Game.Over || _history != null)
             painter.Text("Esc: menu", (U(10), U(6)), U(15), Settings.FaintTextColour);
@@ -378,10 +384,10 @@ public class GameScreen : Screen
     }
 
     /// <summary>The match as it was at the frame looked back at.</summary>
-    private void DrawHistory(Painter painter, MatchPainter match, int index)
+    private void DrawHistory(Painter painter, MatchPainter match, int index, PitchPainter.InMotion motion)
     {
         painter.Fill(Settings.BackgroundColour);
-        DrawFrame(painter, _ => match, _matchRecord, index, Settings);
+        DrawFrame(painter, _ => match, _matchRecord, index, Settings, motion);
         var (x, y) = (match.Layout.Sizes.UiPosition.X, match.Layout.Sizes.UiPosition.Y);
         painter.Text($"Looking back: {_matchRecord.PositionText(index)}", (x, y), U(22), bold: true);
         painter.Text(painter.Fit(_matchRecord.DescribeMove(index), match.Layout.Sizes.Screen.X - 2 * x, U(16)),
@@ -398,8 +404,9 @@ public class GameScreen : Screen
     /// <param name="record">The replay.</param>
     /// <param name="index">The frame.</param>
     /// <param name="settings">The game's settings.</param>
+    /// <param name="motion">What's on its way somewhere.</param>
     public static void DrawFrame(Painter painter, Func<Settings, MatchPainter> makeMatch, Replay record, int index,
-                                 Settings settings)
+                                 Settings settings, PitchPainter.InMotion motion)
     {
         var frame = record.Frames[index];
         var (start, end) = (frame.Move?.From, frame.Move?.To);
@@ -411,7 +418,7 @@ public class GameScreen : Screen
             borders.Add((to, new(settings.SelectedColour, settings.SelectedBorderWidth)));
         if (start is { } from && start != end)
             borders.Add((from, new(settings.StepTargetColour, settings.StepTargetWidth)));
-        match.Pitch.DrawBoard(game.Board, borders);
+        match.Pitch.DrawBoard(game.Board, borders, ball: motion.Ball, sliding: motion.Players);
         painter.PitchDone(match.Pitch.Layout);
         match.DrawScore(game);
     }

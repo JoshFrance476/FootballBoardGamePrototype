@@ -19,18 +19,37 @@ public readonly record struct TileBorder(Colour Colour, int Width);
 /// Positions are in layout units, like the rest of the drawing. The art is placed on whole pixels.</summary>
 public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibrary sprites, PitchLayout layout)
 {
-    /// <summary>Where the ball is drawn: on the board's ball tile, somewhere else, or not at all.</summary>
-    public readonly record struct BallAt(Hex? Coord, bool FromBoard)
+    /// <summary>Where the ball is drawn: on the board's ball tile, somewhere else, between two tiles, or not at
+    /// all.</summary>
+    public readonly record struct BallAt(Hex? Coord, bool FromBoard, BallOnItsWay? Moving = null)
     {
         public static readonly BallAt Board = new(null, true);
         public static readonly BallAt Nowhere = new(null, false);
         public static BallAt On(Hex coord) => new(coord, false);
+
+        /// <summary>On its way from the middle of one tile to the middle of another.</summary>
+        /// <param name="from">The tile it left.</param>
+        /// <param name="to">The tile it's going to.</param>
+        /// <param name="share">How much of the way it's gone, from 0 to 1.</param>
+        /// <param name="turns">How many times it's turned round so far, clockwise.</param>
+        public static BallAt Between(Hex from, Hex to, double share, double turns) => new(null, false, new(from, to, share, turns));
 
         public Hex? Find(Core.Board board) => FromBoard ? board.Ball : Coord;
     }
 
     // For shadows (Standing.FootRise): half the depth of the players' bases, and of the ball
     private const int PlayerFootRise = 10, BallFootRise = 3;
+
+    /// <summary>A player sliding from one tile to another, a share of the way there from 0 to 1.</summary>
+    public readonly record struct OnTheWay(Hex From, Hex To, double Share);
+
+    /// <summary>What's drawn somewhere other than where the board has it, while it's moving.</summary>
+    /// <param name="Ball">Where the ball is.</param>
+    /// <param name="Players">Players on their way, by the tile the board has them on.</param>
+    public readonly record struct InMotion(BallAt Ball, IReadOnlyDictionary<Hex, OnTheWay> Players);
+
+    /// <summary>A ball between two tiles: see BallAt.Between.</summary>
+    public readonly record struct BallOnItsWay(Hex From, Hex To, double Share, double Turns);
 
     public PitchLayout Layout => layout;
 
@@ -57,28 +76,53 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     /// <param name="shade">The see-through colour for them.</param>
     /// <param name="players">False (with the art only): leave the players and the ball for DrawPlayers, so more
     /// highlights can go under them first.</param>
+    /// <param name="sliding">Players on their way to the tiles they're on.</param>
     public void DrawBoard(Board board, IReadOnlyList<(Hex Coord, TileBorder Border)> borders, Hex? hidden = null,
                           BallAt? ball = null, IReadOnlyCollection<Hex>? shaded = null, Colour? shade = null,
-                          bool players = true)
+                          bool players = true, IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
     {
         var ballAt = ball ?? BallAt.Board;
         if (layout.UsesArt)
         {
             DrawArtPitch(board, borders, shaded ?? [], shade);
             if (players)
-                DrawPlayers(board, hidden, ballAt);
+                DrawPlayers(board, hidden, ballAt, sliding);
             return;
         }
         var byCoord = borders.GroupBy(border => border.Coord).ToDictionary(group => group.Key, group => group.Last().Border);
         foreach (var tile in board.Tiles)
             DrawTile(tile, byCoord.TryGetValue(tile.Coord, out var border) ? border : null, board,
-                     tile.Coord == hidden ? null : tile.Player);
+                     tile.Coord == hidden || sliding?.ContainsKey(tile.Coord) == true ? null : tile.Player);
         if (shaded is { Count: > 0 } && shade is { } wash)
             foreach (var coord in shaded)
                 painter.Polygon(wash, Corners(Centre(coord), HexSize));
+        // Players are whole hexes here, so one on their way is a hex going over the others
+        foreach (var way in sliding?.Values ?? [])
+            if (board.Find(way.To) is { Player: { } player } tile)
+            {
+                var centre = Along(way.From, way.To, way.Share);
+                painter.Polygon(FillOf(tile, player, board), Corners(centre, HexSize));
+                DrawPlayerMarks(centre, player);
+            }
         if (ballAt.Find(board) is { } at)
-            DrawBall(at);
+            painter.Circle(settings.BallColour, WhereIs(at, sliding), Scaled(settings.BallRadius));
+        else if (ballAt.Moving is { } moving)
+            painter.Circle(settings.BallColour, Along(moving.From, moving.To, moving.Share), Scaled(settings.BallRadius));
     }
+
+    /// <summary>Part of the way from one tile to another, in layout units.</summary>
+    private Spot Along(Hex start, Hex end, double share)
+    {
+        var (from, to) = (Centre(start), Centre(end));
+        return new(from.X + (to.X - from.X) * share, from.Y + (to.Y - from.Y) * share);
+    }
+
+    /// <summary>Where a tile's player is: the middle of it, unless they're still on their way.</summary>
+    private Spot WhereIs(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
+        sliding?.TryGetValue(coord, out var way) == true ? Along(way.From, way.To, way.Share) : Centre(coord);
+
+    private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
+        sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord);
 
     /// <summary>The art's pitch and its tile highlights: the field and grid, the goals, shaded tiles, and each
     /// marked tile, with the selected one last.</summary>
@@ -119,23 +163,32 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
 
     /// <summary>With the art: the players, top row first so lower ones overlap the ones above, then the ball.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
-    public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null)
+    public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null,
+                            IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
     {
         if (!layout.UsesArt)
             return;
         var standing = new List<Standing>();
-        foreach (var tile in board.Tiles.Where(tile => tile.Player != null && tile.Coord != hidden)
-                                        .OrderBy(tile => tile.Coord.R).ThenBy(tile => tile.Coord.Q))
+        // By where they are now, not their tiles, so someone on their way goes behind and in front of the right players
+        foreach (var (tile, pixel) in board.Tiles.Where(tile => tile.Player != null && tile.Coord != hidden)
+                                                 .Select(tile => (tile, PixelOf(tile.Coord, sliding)))
+                                                 .OrderBy(each => each.Item2.Y).ThenBy(each => each.Item2.X))
         {
             var player = tile.Player!;
             standing.Add(new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt),
-                             layout.CentrePixel(tile.Coord), PlayerFootRise));
+                             pixel, PlayerFootRise));
         }
-        if ((ball ?? BallAt.Board).Find(board) is { } at)
-            standing.Add(new(sprites.Ball, BallPixel(at, board), BallFootRise));
+        var ballAt = ball ?? BallAt.Board;
+        if (ballAt.Find(board) is { } at)
+            standing.Add(new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise));
+        else if (ballAt.Moving is { } moving)
+            standing.Add(new(sprites.Ball, painter.View.ToPixels(Along(moving.From, moving.To, moving.Share)), BallFootRise, moving.Turns));
         painter.GroundDone(layout, standing);
         foreach (var each in standing)
-            each.Sprite.Draw(painter, each.At, layout.ArtScale);
+            if (each.Turns == 0)
+                each.Sprite.Draw(painter, each.At, layout.ArtScale);
+            else
+                painter.Turned(each.Sprite, each.At, layout.ArtScale, each.Turns);
     }
 
     /// <summary>Wash a see-through colour over a tile.</summary>
@@ -244,8 +297,13 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             if (inner > 0)
                 painter.Polygon(colour, Corners(centre, inner));
         }
-        if (player == null)
-            return;
+        if (player != null)
+            DrawPlayerMarks(centre, player);
+    }
+
+    /// <summary>A coloured hex's player: the way they face and their number.</summary>
+    private void DrawPlayerMarks(Spot centre, Player player)
+    {
         DrawFacing(centre, player.Facing);
         if (player.Number is { } number)
             DrawNumber(centre, number);
@@ -287,9 +345,9 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     }
 
     /// <summary>With the art: where the ball's pivot goes, in pixels.</summary>
-    private Point BallPixel(Hex coord, Board? board)
+    private Point BallPixel(Hex coord, Board? board, IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
     {
-        var at = layout.CentrePixel(coord);
+        var at = PixelOf(coord, sliding);
         if (board?.PlayerAt(coord) is not { } holder)
             return at;
         var offset = sprites.CarryOffset(ShirtName(holder.Team, holder.Shirt), holder.Facing);

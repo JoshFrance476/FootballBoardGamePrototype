@@ -78,6 +78,7 @@ src/
     Sprites/             runtime PNG + JSON loading, players' looks
     Text/                fonts (FreeType + HarfBuzz)
     Effects/             the effects' keys, panel, and what they're told about a frame
+    Polish/              animations, and the panel to adjust them
     Theme.cs             dark mode
 tests/
   FootballGame.Tests/  xUnit
@@ -102,6 +103,7 @@ What they check:
   beats random play, finds the obvious move in clear positions, and can be stopped.
 - **The app**, in a hidden window (`RunningApp`): input, widgets, fonts, timestamps,
   and the AI stopping while the match is paused.
+- **Animations** (`MatchAnimationTests`): the ball and players moving, which moves animate, and the Polish panel.
 - **Ranking:** rounding, and when the ladder needs a reset.
 
 **The rules, the AI's evaluation and how the screens look have no tests of their
@@ -220,6 +222,24 @@ off, and while they're off the game draws straight to the window, exactly as it 
   has shadows, not coloured hexes. They fall on the ground, never on other players.
 - **For lights later,** `Scene.Objects` already says what's on the pitch and where.
 - Nothing bends the picture yet. An effect that does must bend mouse positions too.
+
+## Animations (the Polish panel)
+
+F8 shows a panel to adjust the animations. They're part of the game, not effects, so what it changes are
+settings in `settings.json` (`SettingsEditing.PolishSettings`). The main menu's Save and Reload cover them, like the
+other settings the menus edit, but replays don't store them.
+
+- **Animations are only for show.** The move is made at once and nothing waits: not the AI, clicks or the clock.
+  They're worked out from the match's frames, so they work the same in a match, looking back and replays.
+- `MatchAnimation` works out where everything is, and `PitchPainter` draws it there (`InMotion`).
+- **The ball** goes straight from the middle of one tile to the middle of another when an action
+  sends it somewhere without the player (`Replay.PassInto`), and slows down evenly to a stop. Shots, and going back
+  a move, don't animate. `BALL_PASS_SPEED` is its average speed in tiles a second. `BALL_PASS_SPIN` is turns for each
+  tile, rounded to whole turns for the pass so it arrives the right way up.
+- **Players** slide in a straight line at one speed (`PLAYER_MOVE_SPEED`, tiles a second), and so does anyone they
+  shove (`Replay.PlayersMovedInto`). A ball they carry goes with them. One they pick up or win stays where it was
+  until they get there. If they lose it on the way, it goes to the tackler at once. After a goal nobody slides.
+- The ball is the one sprite that's drawn turned, so it's off the pixel grid while it moves.
 
 ## The AI
 

@@ -29,8 +29,10 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
     /// <param name="highlight">A tile to mark as the computer's choice.</param>
     /// <param name="fullTime">The full-time box's choices and extra lines, if not the usual ones.</param>
     /// <param name="route">The hovered move's route to show.</param>
+    /// <param name="motion">What's on its way somewhere. Default: everything is where the game says it is.</param>
     public void Draw(Game game, bool aiTurn = false, Hex? highlight = null,
-                     (IReadOnlyList<string> Choices, IReadOnlyList<string> Lines)? fullTime = null, HoverRoute? route = null)
+                     (IReadOnlyList<string> Choices, IReadOnlyList<string> Lines)? fullTime = null, HoverRoute? route = null,
+                     PitchPainter.InMotion? motion = null)
     {
         painter.Fill(settings.BackgroundColour);
         var targets = game.Options.Keys.ToHashSet();
@@ -40,10 +42,10 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
         foreach (var tile in game.Board.Tiles)
             if (pitch.BorderOf(tile, game.Selected, targets, highlight, steps, previews) is { } border)
                 borders.Add((tile.Coord, border));
-        pitch.DrawBoard(game.Board, borders, players: false);
+        pitch.DrawBoard(game.Board, borders, ball: motion?.Ball, players: false, sliding: motion?.Players);
         pitch.DrawPlayerPreviews(game);
         pitch.DrawRoute(route);
-        pitch.DrawPlayers(game.Board);
+        pitch.DrawPlayers(game.Board, ball: motion?.Ball, sliding: motion?.Players);
         pitch.DrawBallPreviews(game);
         painter.PitchDone(pitch.Layout);
         DrawScore(game);

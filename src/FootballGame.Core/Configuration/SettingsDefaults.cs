@@ -78,6 +78,11 @@ internal static class SettingsDefaults
         ["KEEPER_BASE_ACTIONS"] = s => s.KeeperBaseActions = Known(s, "reposition", "pass", "throw", "turn"),
         ["ACTION_SLOTS"] = s => s.ActionSlots = 8,
         ["SHIFTED_ROWS"] = s => s.ShiftedRows = "second",
+        ["BALL_PASS_ANIMATION"] = s => s.BallPassAnimation = false,
+        ["BALL_PASS_SPEED"] = s => s.BallPassSpeed = 8,
+        ["BALL_PASS_SPIN"] = s => s.BallPassSpin = 0.5,
+        ["PLAYER_MOVE_ANIMATION"] = s => s.PlayerMoveAnimation = false,
+        ["PLAYER_MOVE_SPEED"] = s => s.PlayerMoveSpeed = 6,
         ["PREVIEW_TARGET_COLOUR"] = s => s.PreviewTargetColour = new(215, 215, 215),
     };
 

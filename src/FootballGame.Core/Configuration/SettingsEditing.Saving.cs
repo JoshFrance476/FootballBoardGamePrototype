@@ -25,8 +25,8 @@ public static partial class SettingsEditing
     private static bool IsUnsaved(Settings settings, string name) =>
         !settings.Saved.TryGetValue(name, out var saved) || !JsonNode.DeepEquals(saved, SettingsFile.ValueNode(settings, name));
 
-    /// <summary>Has any editable setting changed since the file was read or saved?</summary>
-    public static bool HasUnsavedChanges(Settings settings) => Editable.Any(name => IsUnsaved(settings, name));
+    /// <summary>Has any editable setting (or just any of names) changed since the file was read or saved?</summary>
+    public static bool HasUnsavedChanges(Settings settings, IEnumerable<string>? names = null) => (names ?? Editable).Any(name => IsUnsaved(settings, name));
 
     /// <summary>Write every edited setting (or just those in only) into the settings file, leaving the rest of
     /// it as it is. That includes anything changed by hand while the game was running, unless the same setting

@@ -56,6 +56,20 @@ public sealed partial class Settings
     /// <summary>How strongly the goal tiles are tinted (0-255).</summary>
     public int SpriteGoalAlpha { get; set; }
 
+    // --- Animations (the Polish panel) ---
+
+    /// <summary>Move the ball smoothly when it's passed.</summary>
+    public bool BallPassAnimation { get; set; }
+    /// <summary>How fast, in tiles a second on average: it starts faster and slows down.</summary>
+    public double BallPassSpeed { get; set; }
+    /// <summary>How many times the ball turns round for each tile it goes, about: each pass is rounded to whole
+    /// turns. 0 = it doesn't.</summary>
+    public double BallPassSpin { get; set; }
+    /// <summary>Slide players to where they move to.</summary>
+    public bool PlayerMoveAnimation { get; set; }
+    /// <summary>How fast, in tiles a second. It's the same all the way.</summary>
+    public double PlayerMoveSpeed { get; set; }
+
     // --- Coloured hexes ---
 
     /// <summary>Centre-to-corner radius of each hex (smaller if the pitch wouldn't fit).</summary>

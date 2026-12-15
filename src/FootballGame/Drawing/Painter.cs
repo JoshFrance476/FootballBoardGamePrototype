@@ -12,7 +12,8 @@ namespace FootballGame.Drawing;
 /// <param name="At">Where its pivot goes, in pixels.</param>
 /// <param name="FootRise">How far above its lowest pixel the middle of its foot is, in the art's pixels. It's seen
 /// a little from above, so the front edge is lower.</param>
-internal readonly record struct Standing(Sprite Sprite, Point At, int FootRise);
+/// <param name="Turns">How far round it's been turned, clockwise. 1 = all the way.</param>
+internal readonly record struct Standing(Sprite Sprite, Point At, int FootRise, double Turns = 0);
 
 /// <summary>Draws shapes and text on the canvas.
 ///
@@ -162,6 +163,15 @@ public sealed class Painter : IDisposable
     public void Picture(Texture2D texture, Point topLeft, int scale = 1, Colour? tint = null) =>
         _batch.Draw(texture, new Rectangle(topLeft.X, topLeft.Y, texture.Width * scale, texture.Height * scale),
                     tint is { } colour ? Blend(colour) : Color.White);
+
+    /// <summary>Draw a sprite turned round its middle: the middle of its pivot pixel.</summary>
+    /// <param name="sprite">The sprite.</param>
+    /// <param name="at">Where its pivot goes, in pixels, as if it wasn't turned.</param>
+    /// <param name="scale">How many pixels each of its pixels is drawn as.</param>
+    /// <param name="turns">How far round, clockwise. 1 = all the way.</param>
+    public void Turned(Sprite sprite, Point at, int scale, double turns) =>
+        _batch.Draw(sprite.Texture, at.ToVector2() + new Vector2(scale / 2f), null, Color.White,
+                    (float)(turns % 1 * Math.Tau), sprite.Pivot.ToVector2() + new Vector2(0.5f), scale, SpriteEffects.None, 0);
 
     // --- Text ---
 

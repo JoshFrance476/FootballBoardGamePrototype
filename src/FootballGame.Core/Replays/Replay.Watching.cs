@@ -88,6 +88,39 @@ public sealed partial class Replay
         return index == start ? $"Turn {TurnAt(index)}, start" : $"Turn {TurnAt(index)}, move {index - start} of {end - start - 1}";
     }
 
+    /// <summary>Where the ball was kicked from and where it ended up, if the move into this frame was a pass: any
+    /// action that sends the ball somewhere without the player. It may have been intercepted, or missed its target.
+    /// Null for anything else, including carrying the ball, shots, and actions that aren't in the settings any
+    /// more.</summary>
+    public (Hex From, Hex To)? PassInto(int index, Settings settings)
+    {
+        if (index == 0 || Frames[index].Move is not { From: { } from } move
+            || settings.Actions.GetValueOrDefault(move.Action) is not { Ball: { WithPlayer: false } } action
+            || action.Shoot == true)
+            return null;
+        var to = Frames[index].State.Ball;
+        return Frames[index - 1].State.Ball == from && to != from ? (from, to) : null;
+    }
+
+    /// <summary>The players who changed tile in the move into this frame: whoever made it, and anyone they shoved. Not
+    /// when a goal puts everyone back for kick-off.</summary>
+    public List<(Hex From, Hex To)> PlayersMovedInto(int index)
+    {
+        var moved = new List<(Hex, Hex)>();
+        if (index == 0 || Frames[index].State.Score != Frames[index - 1].State.Score)
+            return moved;
+        foreach (var team in new[] { Team.Home, Team.Away })
+        {
+            HashSet<Hex> Tiles(int frame) => [.. Frames[frame].State.Players.Where(player => player.Team == team).Select(player => player.At)];
+            var (before, after) = (Tiles(index - 1), Tiles(index));
+            // A move only ever moves one player of each team, so there's no need for shirt numbers, which old
+            // replays don't have
+            if (before.Except(after).ToList() is [var from] && after.Except(before).ToList() is [var to])
+                moved.Add((from, to));
+        }
+        return moved;
+    }
+
     // --- Rebuilding positions ---
 
     /// <summary>A game showing the position at a frame, for drawing. It has its own settings: these ones,

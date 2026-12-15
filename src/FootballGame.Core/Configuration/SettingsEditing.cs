@@ -3,7 +3,13 @@ namespace FootballGame.Core;
 /// <summary>Changing settings from the menus.</summary>
 public static partial class SettingsEditing
 {
-    /// <summary>The settings the menus can edit. Only these are saved, and stored with replays.</summary>
+    /// <summary>What the Polish panel changes. They're only about how a match looks while it's played or watched, so
+    /// replays don't store them.</summary>
+    public static readonly IReadOnlyList<string> PolishSettings =
+        ["BALL_PASS_ANIMATION", "BALL_PASS_SPEED", "BALL_PASS_SPIN", "PLAYER_MOVE_ANIMATION", "PLAYER_MOVE_SPEED"];
+
+    /// <summary>The settings the menus and the Polish panel can edit. Only these are saved, and all but
+    /// PolishSettings are stored with replays.</summary>
     public static readonly IReadOnlyList<string> Editable =
     [
         "TURNS_PER_TEAM", "CONTROLLERS", "TEAM_SHIRTS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
@@ -16,5 +22,6 @@ public static partial class SettingsEditing
         "DARK_MODE", "FULLSCREEN", "SHOW_GRID",
         "RANKING_TEAMS", "RANKING_TOP_RATING", "RANKING_POINTS_PER_PLACE", "RANKING_WIN_SHARE",
         "RANKING_MIN_WIN", "RANKING_DRAW_SHARE", "RANKING_LOSS_MAX", "RANKING_LOSS_HALF_GAP",
+        .. PolishSettings,
     ];
 }
