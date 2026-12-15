@@ -323,6 +323,24 @@ principles:
 The CRT filter, palette swaps, lighting, 2.5D camera and new mechanics are
 all for after the exact copy. Josh will ask when he wants them.
 
+## After the port: rework the Python quirks
+
+Josh's decision: once the port is finished and the game no longer has to match
+the reference exactly, the next step is to rework the quirks that are only
+there because the Python game has them. Until then, keep them. Ask Josh about
+each one that changes how the game plays. Parity tests that a rework breaks on
+purpose need updating or retiring with it.
+
+Add quirks here as the port finds them:
+
+- **Ties between equally likely tackles** (`Core/Ai/PythonSetOrder.cs`): the AI's
+  evaluation keeps whichever Python's internal set order gives first. Replace
+  it with a simple rule, such as neighbour order, and delete the file. Changes
+  the AI's value for some positions.
+- **Halves round to the even number** (`Percent.Of`, `Ranking.Round`): 12.5%
+  shows as 12%, and 2.5 ranking points count as 2. Rounding halves up is what
+  players would expect.
+
 ## Fonts
 
 The Python game uses `FONT_NAME = "bahnschrift"`, a Windows font. Use it for
