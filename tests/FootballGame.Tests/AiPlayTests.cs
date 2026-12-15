@@ -9,7 +9,7 @@ namespace FootballGame.Tests;
 [Collection("needs the whole processor")]
 public class AiPlayTests
 {
-    private static Settings NewSettings() => SettingsFile.Load(ReferenceData.SettingsPath);
+    private static Settings NewSettings() => SettingsFile.Load(TestData.SettingsPath);
 
     // --- Whole matches ---
 

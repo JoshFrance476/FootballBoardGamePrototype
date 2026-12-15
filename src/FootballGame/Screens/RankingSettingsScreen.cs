@@ -66,7 +66,7 @@ public sealed class RankingSettingsScreen : Screen
             foreach (var (result, label) in new[] { (MatchResult.Win, "win"), (MatchResult.Draw, "draw"), (MatchResult.Loss, "lose") })
             {
                 double points = sample.Change(n, result);
-                int places = (int)Math.Round(points / sample.PerPlace, MidpointRounding.ToEven);
+                int places = (int)Rounding.HalfUp(points / sample.PerPlace);
                 string signed = (places >= 0 ? "+" : "") + places;
                 parts.Add($"{label} {RankingsScreen.Signed(points)} pts ({signed} place{(Math.Abs(places) == 1 ? "" : "s")})");
             }

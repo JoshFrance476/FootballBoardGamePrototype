@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework;
 
 namespace FootballGame.Tests;
 
-/// <summary>A page with every kind of widget on it. The same as WidgetPage in record_ui.py.</summary>
+/// <summary>A page with every kind of widget on it.</summary>
 internal sealed class WidgetPage : Screen
 {
     public double Int = 3, Chance = 0.45;

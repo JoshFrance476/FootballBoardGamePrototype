@@ -5,7 +5,7 @@ namespace FootballGame.Tests;
 
 /// <summary>Saving the menus' edits to settings.json, unsaved changes, reloading, and the Actions editor's autosave
 /// (settings.py's save_to_config, has_unsaved_changes, revert and autosave_actions). Each test works on its own
-/// copy of the exported settings.json.</summary>
+/// copy of the tests' settings.json.</summary>
 public sealed class SettingsSavingTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "football-saving-" + Guid.NewGuid().ToString("N"));
@@ -16,7 +16,7 @@ public sealed class SettingsSavingTests : IDisposable
     {
         Directory.CreateDirectory(_folder);
         _path = Path.Combine(_folder, "settings.json");
-        File.Copy(ReferenceData.SettingsPath, _path);
+        File.Copy(TestData.SettingsPath, _path);
         _original = File.ReadAllText(_path);
     }
 
@@ -81,20 +81,45 @@ public sealed class SettingsSavingTests : IDisposable
         Assert.Equal(_original, File.ReadAllText(_path));
     }
 
-    /// <summary>Like Python's: a setting edited by hand while the game runs is kept if the menus can't change it.
-    /// One they can change is written over with the game's value, as Save writes every one that differs.</summary>
+    /// <summary>A setting edited by hand while the game runs is kept, whether or not the menus can change it, by
+    /// this save and later ones. If it was edited in the game too, the game's edit is the one saved.</summary>
     [Fact]
-    public void SaveLeavesHandEditsToOtherSettingsAlone()
+    public void SaveKeepsHandEdits()
     {
         var settings = Load();
         settings.TurnsPerTeam = 20;
+        settings.BoardRows = 9;
         // Edited by hand while the game was running
         File.WriteAllText(_path, _original.Replace("\"BORDER_WIDTH\": 4", "\"BORDER_WIDTH\": 5")
-                                          .Replace("\"BOARD_COLS\": 11", "\"BOARD_COLS\": 13"));
-        Assert.Equal(["TURNS_PER_TEAM", "BOARD_COLS"], SettingsEditing.Save(settings, _path));
+                                          .Replace("\"BOARD_COLS\": 11", "\"BOARD_COLS\": 13")
+                                          .Replace("\"BOARD_ROWS\": 7", "\"BOARD_ROWS\": 11"));
+        Assert.Equal(["BOARD_ROWS", "TURNS_PER_TEAM"], SettingsEditing.Save(settings, _path).Order());
+        settings.TurnsPerTeam = 25;
+        Assert.Equal(["TURNS_PER_TEAM"], SettingsEditing.Save(settings, _path));
         var saved = Load();
-        Assert.Equal(5, saved.BorderWidth);
-        Assert.Equal(11, saved.BoardCols);
+        Assert.Equal((5, 13, 9, 25), (saved.BorderWidth, saved.BoardCols, saved.BoardRows, saved.TurnsPerTeam));
+    }
+
+    /// <summary>Nothing is written if the result wouldn't load.</summary>
+    [Fact]
+    public void SaveRefusesHandEditsThatDontGoWithTheGames()
+    {
+        var settings = Load();
+        settings.InitialSetup.Home[^1].Slots = ["lob"];
+        var json = Json(_original);
+        json["ACTIONS"]!.AsObject().Remove("lob");
+        foreach (var team in json["INITIAL_SETUP"]!.AsObject())
+            foreach (var player in team.Value!.AsArray())
+                player!["slots"] = new JsonArray();
+        foreach (var (name, _) in json["ACTION_PRESETS"]!.AsObject().ToList())
+            json["ACTION_PRESETS"]![name] = new JsonArray();
+        string edited = json.ToJsonString();
+        File.WriteAllText(_path, edited);
+        SettingsValidation.Validate(Load());        // fine as it is
+        var error = Assert.Throws<SettingsException>(() => SettingsEditing.Save(settings, _path));
+        Assert.Contains("changed by hand", error.Message);
+        Assert.Equal(edited, File.ReadAllText(_path));
+        Assert.True(SettingsEditing.HasUnsavedChanges(settings));
     }
 
     [Fact]
@@ -163,9 +188,9 @@ public sealed class SettingsSavingTests : IDisposable
         SettingsValidation.Validate(Load());
     }
 
-    // Whether anyone's slots in the exported formation have sprint, so renaming it changes INITIAL_SETUP
+    // Whether anyone's slots in the formation have sprint, so renaming it changes INITIAL_SETUP
     private static bool UsesSprint() =>
-        SettingsFile.Load(ReferenceData.SettingsPath).InitialSetup.Each()
+        SettingsFile.Load(TestData.SettingsPath).InitialSetup.Each()
             .Any(team => team.Value.Any(player => (player.Slots ?? player.Actions ?? []).Contains("sprint")));
 
     [Fact]

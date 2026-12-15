@@ -6,8 +6,7 @@ using System.Text.Json.Nodes;
 namespace FootballGame.Core;
 
 /// <summary>Writes JSON laid out for reading and editing by hand: lists of plain values
-/// (names, coordinates, colours) stay on one line. The same layout as readable() in
-/// the Python game's export_parity.py.</summary>
+/// (names, coordinates, colours) stay on one line.</summary>
 internal static class ReadableJson
 {
     // Keeps apostrophes and accents as they are: the default turns them into codes

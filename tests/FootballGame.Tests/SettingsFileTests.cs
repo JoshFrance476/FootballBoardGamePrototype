@@ -7,11 +7,11 @@ namespace FootballGame.Tests;
 /// <summary>Reading settings.json and writing it back.</summary>
 public class SettingsFileTests
 {
-    private static readonly string Original = File.ReadAllText(ReferenceData.SettingsPath);
+    private static readonly string Original = File.ReadAllText(TestData.SettingsPath);
 
     [Fact]
     public void WritesTheFileBackUnchanged() =>
-        Assert.Equal(Original, SettingsFile.ToText(SettingsFile.Load(ReferenceData.SettingsPath)));
+        Assert.Equal(Original, SettingsFile.ToText(SettingsFile.Load(TestData.SettingsPath)));
 
     /// <summary>The round trip keeps unchanged values as they were in the file, which would hide
     /// a value that was read wrongly. So also write from the typed values alone.</summary>
@@ -25,23 +25,9 @@ public class SettingsFileTests
     }
 
     [Fact]
-    public void HasExactlyTheSettingsThePythonGameHas() =>
+    public void TheFileHasEverySetting() =>
         Assert.Equal(JsonNode.Parse(Original)!.AsObject().Select(item => item.Key).Order(StringComparer.Ordinal),
                      SettingsFile.Names);
-
-    [Theory]
-    [InlineData("default")]
-    [InlineData("all_actions")]
-    [InlineData("small_pitch")]
-    public void ReadsEveryScenariosSettings(string scenario)
-    {
-        using var file = JsonDocument.Parse(File.ReadAllText(ReferenceData.ParityPath(scenario)));
-        string json = file.RootElement.GetProperty("settings").GetRawText();
-        var settings = SettingsFile.Parse(json);
-        SettingsValidation.Validate(settings);
-        settings.Source = [];
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse(SettingsFile.ToText(settings))));
-    }
 
     [Fact]
     public void ReadsTypedValues()

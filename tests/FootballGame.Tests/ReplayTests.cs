@@ -1,147 +1,50 @@
 using System.Text.Json;
 using FootballGame.Core;
-using static FootballGame.Tests.Parity;
 
 namespace FootballGame.Tests;
 
-/// <summary>Replays against the Python game's: the files it saves, what it says about them, and the
-/// positions it shows.</summary>
+/// <summary>Replays: recording, saving, listing and reading them back.</summary>
 public sealed class ReplayTests : IDisposable
 {
-    private static readonly JsonElement Recorded =
-        JsonDocument.Parse(File.ReadAllText(ReferenceData.TestDataPath("replays"))).RootElement;
-
-    private static readonly string PythonReplays = Path.Combine(ReferenceData.PythonPath, "replays");
+    /// <summary>A match on a 9 x 5 pitch, with timestamps at moves 4, 30 and 30.</summary>
+    private static readonly string SmallPitch = File.ReadAllText(TestData.PathOf("replay.json"));
 
     private readonly string _folder = Directory.CreateTempSubdirectory("replays").FullName;
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    public static TheoryData<string> Scenarios => ["default", "all_actions", "small_pitch"];
-    public static TheoryData<string> Existing =>
-        [.. Directory.GetFiles(PythonReplays, "*.json").Select(path => Path.GetFileName(path))];
-
-    /// <summary>The scenario's first recorded game, played again while recording.</summary>
-    private static (Game Game, Settings Settings) PlayRecordedGame(string scenario)
+    /// <summary>A replay from before shirt numbers and kits still loads, shows every position, and loses nothing
+    /// when it's saved again (after adding a timestamp, say).</summary>
+    [Fact]
+    public void ReadsOldReplays()
     {
-        var data = Load(scenario);
-        var recorded = data.Games[0];
-        var steps = recorded.GetProperty("steps").EnumerateArray().ToList();
-        var rolls = new ScriptedRolls([.. steps.SelectMany(step => Numbers(step.GetProperty("rolls")))]);
-        var game = new Game(new Board(data.Settings), rolls.Next);
-        game.StartRecording();
-        foreach (var step in steps)
-            game.Perform(ReadMove(step.GetProperty("move")));
-        return (game, data.Settings);
-    }
-
-    /// <summary>The file is the same as Python's for the same match, character for character.</summary>
-    [Theory, MemberData(nameof(Scenarios))]
-    public void SavesTheSameFileAsPython(string scenario)
-    {
-        var (game, settings) = PlayRecordedGame(scenario);
-        var replay = Replay.Of(game, new() { Home = "human", Away = "ai" }, scenario == "default" ? "Team 37" : null,
-                               new DateTime(2026, 1, 2, 3, 4, 5, 678));
-        replay.AddTimestamp(30, "second");
-        replay.AddTimestamp(4, "first");
-        replay.AddTimestamp(30, "third");
-
-        var expected = Recorded.GetProperty("saved").GetProperty(scenario);
-        var theirs = ReplayFiles.Parse(expected.GetProperty("text").GetString()!);
-        foreach (var (name, text) in theirs.Settings!)      // first, as a difference here is easier to read
-            Assert.Equal(text, replay.Settings![name]);
-        Assert.Equal(expected.GetProperty("text").GetString(), ReplayFiles.ToText(replay));
-        CheckDescriptions(expected.GetProperty("described"), replay, settings);
-        CheckDescriptions(expected.GetProperty("described"), theirs, settings);
-    }
-
-    /// <summary>Josh's replays, including ones from before shirt numbers and kits: what they say, what they
-    /// show, and that saving one again (after adding a timestamp, say) loses nothing.</summary>
-    [Theory, MemberData(nameof(Existing))]
-    public void ReadsExistingReplays(string file)
-    {
-        string path = Path.Combine(PythonReplays, file);
-        var replay = ReplayFiles.Load(path);
-        CheckDescriptions(Recorded.GetProperty("existing").GetProperty(file), replay, SettingsFile.Load(ReferenceData.SettingsPath));
-
-        string again = ReplayFiles.ToText(replay);
-        using var before = JsonDocument.Parse(File.ReadAllText(path));
-        using var after = JsonDocument.Parse(again);
-        Assert.True(JsonElement.DeepEquals(before.RootElement, after.RootElement), file);
-    }
-
-    private static void CheckDescriptions(JsonElement expected, Replay replay, Settings settings)
-    {
-        Assert.Equal(expected.GetProperty("headline").GetString(), replay.Headline);
-        Assert.Equal(expected.GetProperty("who_played").GetString(), replay.WhoPlayed);
-        Assert.Equal(new Score(expected.GetProperty("final_score")[0].GetInt32(), expected.GetProperty("final_score")[1].GetInt32()),
-                     replay.FinalScore);
-        Assert.Equal(expected.GetProperty("turn_starts").EnumerateArray().Select(i => i.GetInt32()), replay.TurnStarts());
-
-        Assert.Equal(expected.GetProperty("moves").GetArrayLength(), replay.Frames.Count);
+        string before = File.ReadAllText(TestData.PathOf("old_replay.json"));
+        var replay = ReplayFiles.Parse(before);
+        var settings = SettingsFile.Load(TestData.SettingsPath);
+        Assert.Equal(171, replay.Frames.Count);
         for (int i = 0; i < replay.Frames.Count; i++)
         {
-            Assert.Equal(expected.GetProperty("moves")[i].GetString(), replay.DescribeMove(i));
-            Assert.Equal(expected.GetProperty("positions")[i].GetString(), replay.PositionText(i));
-            var mover = expected.GetProperty("movers")[i];
-            Assert.Equal(mover.ValueKind == JsonValueKind.Null ? null : mover.GetInt32(), replay.MoverNumber(i));
-
-            // The position, read back off the board
-            var game = replay.GameAt(i, settings);
-            var shown = Replay.StateOf(game);
+            var shown = Replay.StateOf(replay.GameAt(i, settings));
             var state = replay.Frames[i].State;
             Assert.Equal(state.Players.OrderBy(player => player.At), shown.Players.OrderBy(player => player.At));
             Assert.Equal((state.Ball, state.Score, state.Team, state.Turn, state.Actions, state.Over),
                          (shown.Ball, shown.Score, shown.Team, shown.Turn, shown.Actions, shown.Over));
-            Assert.Equal(expected.GetProperty("turns_left")[i].GetInt32(), game.TurnsLeft);
-            Assert.Equal((replay.Pitch.Cols, replay.Pitch.Rows, replay.Pitch.ShiftedRows, replay.Pitch.BoxRadius),
-                         (game.Settings.BoardCols, game.Settings.BoardRows, game.Settings.ShiftedRows, game.Settings.KeeperBoxRadius));
-            Assert.Equal(replay.Pitch.Goals, game.Board.Goals);
         }
-        Assert.Equal(expected.GetProperty("result_text").GetString(), replay.GameAt(replay.Frames.Count - 1, settings).ResultText);
 
-        // How the players look
-        var first = replay.GameAt(0, settings);
-        foreach (var row in expected.GetProperty("players")[0].EnumerateArray())
-        {
-            var player = first.Board[new(row[0].GetInt32(), row[1].GetInt32())].Player!;
-            Assert.Equal(row[7].GetString(), player.Shirt);
-            string? Part(string name) => row[6].ValueKind == JsonValueKind.Null ? null : row[6].GetProperty(name).GetString();
-            Assert.Equal((Part("base"), Part("head"), Part("features"), Part("hair")),
-                         (player.Look?.Base, player.Look?.Head, player.Look?.Features, player.Look?.Hair));
-        }
+        using var expected = JsonDocument.Parse(before);
+        using var saved = JsonDocument.Parse(ReplayFiles.ToText(replay));
+        Assert.True(JsonElement.DeepEquals(expected.RootElement, saved.RootElement));
     }
 
     /// <summary>Showing a replay from another pitch leaves the game's own settings alone.</summary>
     [Fact]
     public void ShowingAReplayLeavesTheSettingsAlone()
     {
-        var replay = ReplayFiles.Parse(Recorded.GetProperty("saved").GetProperty("small_pitch").GetProperty("text").GetString()!);
-        var settings = SettingsFile.Load(ReferenceData.SettingsPath);
+        var replay = ReplayFiles.Parse(SmallPitch);
+        var settings = SettingsFile.Load(TestData.SettingsPath);
         string before = SettingsFile.ToText(settings);
         Assert.NotEqual(settings.BoardCols, replay.GameAt(0, settings).Settings.BoardCols);
         Assert.Equal(before, SettingsFile.ToText(settings));
-    }
-
-    [Fact]
-    public void SettingsTextWrapsLikePythons()
-    {
-        var settings = SettingsFile.Load(ReferenceData.SettingsPath);
-        int length = 0;
-        foreach (var row in Recorded.GetProperty("wrapping").EnumerateArray())
-        {
-            settings.ActionPresets.Clear();
-            foreach (var preset in row[0].EnumerateObject())
-                settings.ActionPresets[preset.Name] = [.. preset.Value.EnumerateArray().Select(name => name.GetString()!)];
-            string slot = new('e', ++length);
-            settings.InitialSetup = new()
-            {
-                Home = [new() { Slots = [slot], Position = new(1, 2) }], Away = [new() { Slots = [slot], Position = new(1, 2) }],
-            };
-            var text = SettingsText.Editable(settings);
-            Assert.Equal(row[1].GetString(), text["ACTION_PRESETS"]);
-            Assert.Equal(row[2].GetString(), text["INITIAL_SETUP"]);
-        }
     }
 
     // --- Recording ---
@@ -150,7 +53,7 @@ public sealed class ReplayTests : IDisposable
     [Fact]
     public void OnlyRecordsRealMoves()
     {
-        var game = new Game(new Board(SettingsFile.Load(ReferenceData.SettingsPath)), () => 0);
+        var game = new Game(new Board(SettingsFile.Load(TestData.SettingsPath)), () => 0);
         game.StartRecording();
         var live = Replay.OfLiveMatch(game);
         game.Perform(Move.EndTurn);
@@ -175,7 +78,7 @@ public sealed class ReplayTests : IDisposable
     // --- Files ---
 
     private static Replay SomeReplay(string saved, string title = "") =>
-        ReplayFiles.Parse(Recorded.GetProperty("saved").GetProperty("small_pitch").GetProperty("text").GetString()!
+        ReplayFiles.Parse(SmallPitch
             .Replace("2026-01-02T03:04:05", saved).Replace("\"title\":\"\"", $"\"title\":\"{title}\""));
 
     [Fact]

@@ -30,7 +30,7 @@ public sealed class RunningApp : IDisposable
     /// <param name="use">What to do with it.</param>
     /// <param name="change">Changes to the settings, before the app starts.</param>
     /// <param name="size">The canvas's size. Null = 1280 x 720.</param>
-    /// <param name="load">Where the settings come from. Null = the exported settings.json.</param>
+    /// <param name="load">Where the settings come from. Null = the tests' settings.json.</param>
     internal void With(Action<App> use, Action<Settings>? change = null, Point? size = null, Func<Settings>? load = null)
     {
         Exception? problem = null;
@@ -45,11 +45,11 @@ public sealed class RunningApp : IDisposable
             try
             {
                 Directory.CreateDirectory(folder);
-                File.Copy(ReferenceData.SettingsPath, settingsFile);
-                var settings = load?.Invoke() ?? SettingsFile.Load(ReferenceData.SettingsPath);
+                File.Copy(TestData.SettingsPath, settingsFile);
+                var settings = load?.Invoke() ?? SettingsFile.Load(TestData.SettingsPath);
                 settings.DarkMode = false;
                 change?.Invoke(settings);
-                using var app = new App(ReferenceData.Folder, settings, hidden: true, ReferenceData.AssetsPath, replays,
+                using var app = new App(TestData.Folder, settings, hidden: true, TestData.AssetsPath, replays,
                                         settingsFile);
                 app.RunOneFrame();
                 app.Painter.Size = size ?? new(1280, 720);
@@ -66,57 +66,6 @@ public sealed class RunningApp : IDisposable
         done.Wait();
         if (problem != null)
             ExceptionDispatchInfo.Capture(problem).Throw();
-    }
-
-    /// <summary>What the app draws on a canvas of its painter's size.</summary>
-    internal static Color[] Draw(App app)
-    {
-        var size = app.Painter.Size;
-        using var canvas = new RenderTarget2D(app.GraphicsDevice, size.X, size.Y);
-        app.GraphicsDevice.SetRenderTarget(canvas);
-        app.Paint();
-        app.GraphicsDevice.SetRenderTarget(null);
-        var pixels = new Color[size.X * size.Y];
-        canvas.GetData(pixels);
-        return pixels;
-    }
-
-    /// <summary>Compare what's drawn with a picture from the Python game. The two can differ slightly where
-    /// see-through colours are mixed, so a pixel only counts when a colour is out by more than that.</summary>
-    /// <param name="app">The app.</param>
-    /// <param name="path">The picture.</param>
-    /// <param name="allowed">How many pixels can be wrong: a few are, where two letters touch.</param>
-    /// <param name="ignore">Leave these areas out.</param>
-    internal static void AssertLooksLike(App app, string path, int allowed, params Rectangle[] ignore)
-    {
-        using var picture = Texture2D.FromFile(app.GraphicsDevice, path);
-        Assert.Equal(app.Painter.Size, picture.Bounds.Size);
-        var expected = new Color[picture.Width * picture.Height];
-        picture.GetData(expected);
-        var actual = Draw(app);
-
-        int wrong = 0;
-        var area = Rectangle.Empty;
-        for (int i = 0; i < expected.Length; i++)
-        {
-            var at = new Point(i % picture.Width, i / picture.Width);
-            var (a, b) = (expected[i], actual[i]);
-            if (Math.Max(Math.Abs(a.R - b.R), Math.Max(Math.Abs(a.G - b.G), Math.Abs(a.B - b.B))) <= 3
-                || ignore.Any(rect => rect.Contains(at)))
-                continue;
-            wrong++;
-            var dot = new Rectangle(at, new(1, 1));
-            area = area.IsEmpty ? dot : Rectangle.Union(area, dot);
-        }
-        if (wrong <= allowed)
-            return;
-        // Keep what was drawn, to look at
-        string saved = Path.Combine(Path.GetTempPath(), "drawn_" + Path.GetFileName(path));
-        using var drawn = new Texture2D(app.GraphicsDevice, picture.Width, picture.Height);
-        drawn.SetData(actual);
-        using (var file = File.Create(saved))
-            drawn.SaveAsPng(file, drawn.Width, drawn.Height);
-        Assert.Fail($"{Path.GetFileName(path)}: {wrong} pixels are different, in {area}. See {saved}");
     }
 
     public void Dispose()

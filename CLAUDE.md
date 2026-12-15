@@ -3,29 +3,29 @@
 A turn-based football board game on a hex grid. Josh is the designer. He
 leads, and he decides anything about how the game plays or looks.
 
-The game began as a Python/pygame prototype and was ported to C# and MonoGame
-as an exact copy. **The port is finished** (December 2026): every rule, AI
-evaluation, screen, setting and saved file matches the Python game, and tests
-check that it still does.
+The game began as a Python/pygame prototype, was ported to C# and MonoGame, and
+is now a standalone C# game: it doesn't have to match the Python one any more.
+Comments that mention Python or pygame say where a detail came from. The Python
+game is archived in its own GitHub repo, and the port's comparison with it
+(`reference/` and the parity and screenshot tests) is in this repo's history, up
+to commit d237678.
 
-What comes next, in order:
+What comes next, when Josh asks for it:
 
-1. **Rework the Python quirks** (see the list below): behaviour that's only
-   there because the Python game had it.
-2. **Remove `reference/`** and the tests that compare with it (see The Python
-   reference). From then on this is a standalone C# game.
-3. **New features and effects** (CRT filter, palette swaps, lighting, a 2.5D
-   camera, new mechanics), when Josh asks for them.
+- **New features and effects** (CRT filter, palette swaps, lighting, a 2.5D
+  camera, new mechanics).
+- **Other ways for the AI to choose its moves.** Josh wants to look into
+  different algorithms.
 
 ## How to work
 
 - **Ask Josh before changing how the game plays or looks.** That includes
   fixing something that looks like a bug: point it out and ask, don't fix it
-  silently. Each quirk on the list needs his OK before its rework.
+  silently.
 - **Build and run the tests after each change** (see Tests). Don't leave a
   failing test behind: fix it, or ask.
-- A parity or screenshot test that a change breaks on purpose is updated or
-  retired with that change, with Josh's OK. Say which ones and why.
+- When a change breaks a test on purpose, update or remove the test with Josh's
+  OK. Say which ones and why.
 - Keep the code plain and well commented: comments say *why*. Josh reads the
   code.
 - Prefer small, focused files to big ones: one screen per file, partial classes
@@ -55,12 +55,6 @@ FootballGame.sln
 settings.json        the game's settings: read at start, written by the in-game Save
 assets/              the art and fonts, loaded at runtime (see Sprites)
 replays/             saved matches (not in git)
-reference/
-  python/            the Python game the port was made from (read only)
-  export/            what its export tools recorded:
-    settings.json      config.py as JSON
-    parity/            rules data for the parity tests
-    screens/           screenshots of every Python screen at 1920 x 1009
 src/
   FootballGame.Core/   no MonoGame
     Board/               hex maths, the board, tiles, players
@@ -81,71 +75,36 @@ src/
     Theme.cs             dark mode
 tests/
   FootballGame.Tests/  xUnit
-  recording/           Python scripts that recorded extra results into FootballGame.Tests/Data/
-```
-
-## The Python reference (temporary)
-
-`reference/python/` is the game the port copied, and `reference/export/` is
-what it recorded. Read them, don't change them. The Python game's own repo is
-kept on GitHub as an archive.
-
-**`reference/` is only here until the quirks are reworked.** Until then, the
-Python game is the answer to "what should this do?", and the parity and
-screenshot tests show exactly what each rework changes.
-
-Once the quirks are done, delete `reference/` and the tests that compare with
-it: the parity tests, the screenshot tests, and the data recorded from Python
-(`tests/recording/` and what it wrote into `tests/FootballGame.Tests/Data/`).
-After that the game doesn't have to match the Python one: its rules, AI and
-screens can change wherever Josh wants. Keep the tests that don't depend on
-Python, and write new ones for the game as it is.
-
-The Python game is archived, so the export tools shouldn't be needed again.
-For the record, they need Python 3 and pygame, and run from `reference/python/`:
-
-```
-python tools/export_parity.py ../export
-python tools/check_parity_export.py ../export
-python tools/export_screens.py ../export/screens
+    Data/                the tests' own settings.json, and two replays
 ```
 
 ## Tests
 
-**Run them in groups, by test class.** The whole suite at once uses over
-2 GB of memory. For example:
+**Run them in groups, by test class**, for example:
 
 ```
-dotnet test tests/FootballGame.Tests --filter "FullyQualifiedName~MenuScreenTests"
+dotnet test tests/FootballGame.Tests --filter "FullyQualifiedName~SettingsSavingTests"
 ```
 
-The heavy ones are `AiPlayTests` and `PlannerParityTests` (about a minute
-together). At the end of the port, 256 tests passed with no warnings.
+`AiPlayTests` is the slow one: it plays matches.
 
-What they check (the parity and screenshot tests go when `reference/` does):
+What they check:
 
-- **Parity tests** (`RulesParityTests`, `EvaluationTests`, `HexMathTests`,
-  `RankingTests` and others): the C# game does what the Python game recorded in
-  `reference/export/parity/` and `tests/FootballGame.Tests/Data/`: legal moves
-  in Python's order, outcomes, every dice branch, previews, recorded games
-  replayed move by move, the AI's evaluation term by term, the ladder. Floats
-  are compared to 1e-9, everything else exactly, message text included. The
-  AI breaks ties by move order, so iteration orders matter (`List<T>` or an
-  ordered dictionary where order is seen).
-- **Screenshot tests** (`MenuScreenTests`, `MatchScreenTests`, `UiTests`):
-  screens are drawn in a hidden window and compared with Python's pictures,
-  pixel by pixel (`RunningApp.AssertLooksLike`). Bold letters that touch differ
-  by a few pixels, so some tests allow 40 different pixels instead of 20. Labels
-  that say settings.json where Python said config.py are left out of the
-  comparison.
-- **Behaviour tests** for the planner and tree search, which search for a fixed
-  time so can't match Python move for move: their moves are legal, more time
-  doesn't play worse, they beat random play, and they find the obvious move in
-  clear positions.
-- **Unit tests** for the settings edits, saving and the UI kit.
+- **Settings:** reading, writing, validation, the menus' edits, Save and Reload.
+- **Replays:** recording, saving, listing, and reading old files.
+- **The AI** (`AiPlayTests`): its moves are legal, more time doesn't play worse, it
+  beats random play, finds the obvious move in clear positions, and can be stopped.
+- **The app**, in a hidden window (`RunningApp`): input, widgets, fonts, timestamps,
+  and the AI stopping while the match is paused.
+- **Ranking:** rounding, and when the ladder needs a reset.
 
-Tests never write the real files: each test app gets a temporary
-`settings.json` copy and replays folder (`RunningApp`).
+**The rules, the AI's evaluation and how the screens look have no tests of their
+own.** Only the comparison with Python checked them. Write tests for the part
+you're changing before you change it.
+
+Tests never use or write the real settings and replays: they read
+`Data/settings.json`, and each test app gets a temporary copy and replays folder.
+A new setting has to be added to `Data/settings.json` too.
 
 ## Settings
 
@@ -161,16 +120,18 @@ it was in.
 - A bad `settings.json` gives a clear message (`SettingsValidation`), never a
   crash.
 - **Save** (main menu) writes only the menu-editable settings
-  (`SettingsEditing.Editable`) that differ from the file, leaves the rest of the
+  (`SettingsEditing.Editable`) that were changed in the game, leaves the rest of the
   file as it is, checks it reads back, and keeps `settings.json.bak`. The
   Actions editor saves its settings straight away while they're valid.
-  **Reload** reads the file back into the same `Settings` object.
+  If a setting was changed both here and by hand, the game's value is saved. If the two
+  sets of changes don't go together, nothing is written and it says why.
+  **Reload** reads the file back into the same `Settings` object. If it can't be read,
+  the edits are kept and it says why.
 
 ## Saved files
 
-- **Replays:** JSON, one file per match, in the Python game's format, so the two
-  games read each other's. Older files may lack `kits` or shirt numbers; they
-  still load. Ask Josh before changing the format.
+- **Replays:** JSON, one file per match, in the format the Python game used.
+  Older files may lack `kits` or shirt numbers; they still load. Ask Josh before changing the format.
 - **Rankings** aren't saved: a new ladder starts each time.
 
 ## Drawing: rules to keep
@@ -219,51 +180,29 @@ it was in.
 
 ## The AI
 
-- **Evaluation** is deterministic and parity tested.
+- **Evaluation** is deterministic. Moves that tie are separated by their order, so the order
+  lists are gone through in matters (`List<T>` or an ordered dictionary where it's seen).
 - **The planner and tree search** search for a fixed time on a background task,
   with a deadline and cancellation: pausing, leaving the match or rewinding stops
   it. Never block the game loop; the window stays at 60 fps while it thinks.
 - C# searches much faster than Python did, but `AI_PLAN_SECONDS` and the other
   limits are unchanged. Josh will retune the difficulty.
 
-## Rework the Python quirks
+- **The planner's last plan when time runs out** (`Planner.ReplyValue`) is a known quirk, left
+  as it is. Once `AI_PLAN_SECONDS` is up, the plan being checked is scored without all the
+  opponent's replies, so it can look better than it is and be chosen. Dropping that plan made
+  the AI weaker: at 0.5 seconds a turn it won 43 matches and lost 70 against the old way. It
+  wasn't measured at 5 seconds. Test any other fix by playing it against this one.
 
-These are only there because the Python game had them. Ask Josh about each one
-before changing it, and update or retire the tests it breaks on purpose. Add
-any new ones found.
+## Rounding
 
-- **Ties between equally likely tackles** (`Core/Ai/PythonSetOrder.cs`): the AI's
-  evaluation keeps whichever Python's internal set order gave first. Replace it
-  with a simple rule, such as neighbour order, and delete the file. Changes the
-  AI's value for some positions.
-- **Halves round to the even number** (`Percent.Of`, `Ranking.Round`): 12.5%
-  shows as 12%, and 2.5 ranking points count as 2. Rounding halves up is what
-  players would expect.
-- **The planner's last plan when time runs out** (`Planner.ReplyValue`): once
-  `AI_PLAN_SECONDS` is up, the plan being checked is scored without the
-  opponent's replies, so it can look better than it is and be chosen. It would
-  be fairer to drop a plan that wasn't checked fully.
-- **Timestamps counted twice after full time** (`GameScreen.Draw`): saving the
-  replay copies the timestamps added during the match into it but keeps them in
-  the screen's own list, so "+ timestamp (n)" counts each twice from then on.
-- **Enter in a note box when the text hasn't changed** (`TextBox.Commit`,
-  `NoteScreen`): nothing happens, and the box stays open. Players would expect
-  it to close.
-- **Save writes over hand edits** (`SettingsEditing.Save`): it writes every
-  editable setting whose value differs from the file, so one Josh edited by hand
-  while the game ran is overwritten. Hand edits to other settings are kept.
-
-Already different from Python, on purpose:
-
-- Labels that named config.py say settings.json.
-- Reload keeps the edits and says why when `settings.json` can't be read, where
-  Python's stopped the game.
+Percentages and ranking points round halves up (`Rounding.HalfUp`): 12.5% shows as 13%.
+Positions and sizes on the screen round halves to even.
 
 ## Fonts
 
 Text is drawn by FontStashSharp, with letters from FreeType and spacing from
-HarfBuzz (`Text/FontFile.cs`), the libraries pygame uses, so text matches the
-Python game's to the pixel.
+HarfBuzz (`Text/FontFile.cs`).
 
 `FONT_NAME` is `"bahnschrift"`, a Windows font. Fine for development on Windows,
 but it can't be shipped with the game: ask Josh which font to bundle before any

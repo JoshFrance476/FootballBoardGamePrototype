@@ -81,9 +81,11 @@ public static class TackleThreats
                     found = new(chance, back, start);
             }
             // An opponent two tiles away steps next to the carrier, then moves across
-            // (Python's order, as the first of two equal tackles is kept)
-            foreach (var start in PythonSetOrder.Difference(empty, taken))
+            // (tiles in neighbour order, and the first of two equal tackles is kept)
+            foreach (var start in empty)
             {
+                if (taken.Contains(start))
+                    continue;
                 double chance = SideChance(start);
                 if (chance <= (found?.Chance ?? 0)
                     || FirstNeighbour(start, f => empty.Contains(f) && !taken.Contains(f)) is not { } finish)

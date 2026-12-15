@@ -5,7 +5,7 @@ namespace FootballGame.Tests;
 /// <summary>The Actions editor's edits (settings.py's new, duplicate, rename, delete and offsets).</summary>
 public class ActionEditingTests
 {
-    private static Settings Load() => SettingsFile.Load(ReferenceData.SettingsPath);
+    private static Settings Load() => SettingsFile.Load(TestData.SettingsPath);
 
     [Fact]
     public void RenamingAnActionRenamesItEverywhere()

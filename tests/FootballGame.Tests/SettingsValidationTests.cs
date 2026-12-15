@@ -5,7 +5,7 @@ namespace FootballGame.Tests;
 /// <summary>The checks on what the settings say.</summary>
 public class SettingsValidationTests
 {
-    private static Settings Load() => SettingsFile.Load(ReferenceData.SettingsPath);
+    private static Settings Load() => SettingsFile.Load(TestData.SettingsPath);
 
     [Fact]
     public void JoshsSettingsAreFine() => Assert.Empty(SettingsValidation.Validate(Load()));
@@ -85,7 +85,7 @@ public class SettingsValidationTests
     [InlineData("jump", "unknown keys jump")]
     public void ExplainsKeysAnActionCantHave(string key, string message)
     {
-        string json = File.ReadAllText(ReferenceData.SettingsPath)
+        string json = File.ReadAllText(TestData.SettingsPath)
             .Replace("\"turn\": {", $"\"turn\": {{ \"{key}\": 1,");
         var error = Assert.Throws<SettingsException>(() => SettingsValidation.Validate(SettingsFile.Parse(json)));
         Assert.Contains(message, error.Message);

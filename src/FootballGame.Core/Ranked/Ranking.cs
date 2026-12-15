@@ -106,14 +106,11 @@ public sealed class Ranking
         double half = _settings.RankingLossHalfGap, most = _settings.RankingLossMax;
         return result switch
         {
-            MatchResult.Win => Round(Math.Max(_settings.RankingMinWin, _settings.RankingWinShare * gap)),
-            MatchResult.Draw => Round(_settings.RankingDrawShare * gap),
-            _ => -Math.Max(1, Round(half + gap > 0 ? most * half / (half + gap) : most)),
+            MatchResult.Win => Rounding.HalfUp(Math.Max(_settings.RankingMinWin, _settings.RankingWinShare * gap)),
+            MatchResult.Draw => Rounding.HalfUp(_settings.RankingDrawShare * gap),
+            _ => -Math.Max(1, Rounding.HalfUp(half + gap > 0 ? most * half / (half + gap) : most)),
         };
     }
-
-    // Halves go to the even number, as in Python
-    private static double Round(double points) => Math.Round(points, MidpointRounding.ToEven);
 
     /// <summary>Your place after this result against a team.</summary>
     public int PlaceAfter(int number, MatchResult result) => PlaceWith(Math.Max(0, Rating + Change(number, result)));
@@ -127,9 +124,6 @@ public sealed class Ranking
         _results.Add(new(number, result, points));
         return (points, before, Place);
     }
-
-    /// <summary>For tests.</summary>
-    internal void SetRating(double rating) => Rating = rating;
 
     /// <summary>How the final score went for a team.</summary>
     public static MatchResult ResultFor(Score score, Team you)

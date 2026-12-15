@@ -77,9 +77,6 @@ public sealed class App : Microsoft.Xna.Framework.Game
 
     public Screen? Top => _stack.Count > 0 ? _stack[^1] : null;
 
-    /// <summary>How many screens are on the stack.</summary>
-    internal int ScreenCount => _stack.Count;
-
     public void Push(Screen screen) => _stack.Add(screen);
 
     public void Pop()
@@ -94,7 +91,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
     // --- The window ---
 
     // Players without a valid shirt number get a free one, and players without a look, or whose look isn't in the
-    // art any more, get a random one (settings.py does both when it's loaded). They count as unsaved changes.
+    // art any more, get a random one. They count as unsaved changes.
     private void FillPlayers()
     {
         SettingsEditing.AssignNumbers(Settings, Random.Shared);

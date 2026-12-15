@@ -29,7 +29,8 @@ public static partial class SettingsEditing
     public static bool HasUnsavedChanges(Settings settings) => Editable.Any(name => IsUnsaved(settings, name));
 
     /// <summary>Write every edited setting (or just those in only) into the settings file, leaving the rest of
-    /// it as it is. The previous file is kept as settings.json.bak unless backup is false. Returns the names
+    /// it as it is. That includes anything changed by hand while the game was running, unless the same setting
+    /// was edited here too: then the edit made here is kept. The previous file is kept as settings.json.bak unless backup is false. Returns the names
     /// written.
     ///
     /// Throws SettingsException if the file can't be read or written, and never writes a file that wouldn't
@@ -39,9 +40,10 @@ public static partial class SettingsEditing
         var chosen = (only ?? Editable).ToList();
         string text = ReadFile(path);
         var onDisk = SettingsFile.Parse(text);
-        // What differs from the file now (it may have been edited by hand since it was read)
+        // What was edited here. A setting that only differs from the file was edited there, by hand.
         var names = chosen.Where(name => !onDisk.Source.ContainsKey(name)
-                                         || !JsonNode.DeepEquals(SettingsFile.ValueNode(onDisk, name),
+                                         || IsUnsaved(settings, name)
+                                         && !JsonNode.DeepEquals(SettingsFile.ValueNode(onDisk, name),
                                                                  SettingsFile.ValueNode(settings, name))).ToList();
         if (names.Count == 0)
         {
@@ -54,6 +56,7 @@ public static partial class SettingsEditing
         foreach (string name in names)
             if (!JsonNode.DeepEquals(SettingsFile.ValueNode(check, name), SettingsFile.ValueNode(settings, name)))
                 throw new SettingsException($"Writing {name} to settings.json didn't round-trip");
+        CheckHandEdits(settings, onDisk, check, names);
         try
         {
             if (backup)
@@ -66,6 +69,25 @@ public static partial class SettingsEditing
         }
         RememberSaved(settings, only == null ? null : chosen);
         return names;
+    }
+
+    /// <summary>Edits made here and edits made by hand can each be fine but not go together: a formation using
+    /// an action that's been taken out of the file, say. Saving that would stop the game starting.</summary>
+    private static void CheckHandEdits(Settings settings, Settings onDisk, Settings merged, List<string> names)
+    {
+        bool editedByHand = Editable.Except(names).Any(name =>
+            !JsonNode.DeepEquals(SettingsFile.ValueNode(onDisk, name), SettingsFile.ValueNode(settings, name)));
+        if (!editedByHand)
+            return;
+        try
+        {
+            SettingsValidation.Validate(merged);
+        }
+        catch (SettingsException error)
+        {
+            throw new SettingsException("settings.json was changed by hand, and that doesn't go with the changes made here: "
+                                        + error.Message);
+        }
     }
 
     private static string ReadFile(string path)

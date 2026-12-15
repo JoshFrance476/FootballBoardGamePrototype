@@ -6,9 +6,6 @@ obj/
 .vs/
 *.user
 
-# Python cache, made when the reference tools run
-__pycache__/
-
 # Finished matches, saved by the game
 /replays/
 /settings.json.bak

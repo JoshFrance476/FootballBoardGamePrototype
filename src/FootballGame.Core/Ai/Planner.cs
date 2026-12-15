@@ -290,10 +290,6 @@ internal sealed class Planner
         return total - Charge(move);
     }
 
-    /// <summary>For tests.</summary>
-    internal static double QuickValue(Game game, Move move) =>
-        new Planner(game, new(ThinkingTime.Unlimited)).QuickValue(game, move, game.ActiveTeam, game.Score);
-
     /// <summary>Value for the team to move of playing a dice move (averaged) and then ending the turn
     /// straight away. Used to rank plans that stop at a dice move against plans that finish the
     /// turn: both are then judged at the end of a turn, when the opponents are about to move (so

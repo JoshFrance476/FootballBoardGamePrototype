@@ -97,7 +97,7 @@ public class GameScreen : Screen
         (int)Math.Round(size * Sizes.PickMatchScales(Settings, App.Sprites, App.Painter.Size).Ui, MidpointRounding.ToEven);
 
     /// <summary>The discreet developer button for adding a timestamp mid-match.</summary>
-    private Rectangle MarkRect => new(U(8), U(24), U(92), U(18));
+    internal Rectangle MarkRect => new(U(8), U(24), U(92), U(18));
 
     // --- Rewinding ---
 
@@ -114,10 +114,6 @@ public class GameScreen : Screen
     }
 
     private int LiveIndex => _matchRecord.Frames.Count - 1;
-
-    /// <summary>The frame being looked back at, or null for live.</summary>
-    internal int? History => _history;
-    internal bool HistoryPlaying => _historyPlaying;
 
     /// <summary>The frame on show: the one looked back at, or the latest.</summary>
     private int Viewing => _history ?? LiveIndex;
@@ -217,12 +213,14 @@ public class GameScreen : Screen
         }
     }
 
+    internal int TimestampCount => _timestamps.Count + (_replayRecord?.Timestamps.Count ?? 0);
+
     private void SaveReplay()
     {
         var record = Replay.Of(Game, Controllers, RankedName);
-        // The timestamps are copied, and stay in _timestamps too, as in Python (see the quirks in CLAUDE.md)
         foreach (var (index, note) in _timestamps)
             record.AddTimestamp(index, note);
+        _timestamps = [];           // the replay has them now
         try
         {
             _replayPath = App.Replays.Save(record);
@@ -358,8 +356,7 @@ public class GameScreen : Screen
         DrawHistoryBar(painter, sizes);
         if (!Game.Over && !AiTurn && _history == null)
             match.DrawTooltip(Game.HoverChances(), _mouse ?? App.MousePosition);
-        // Timestamps added during the match are counted twice once it's saved, as in Python
-        int marks = _timestamps.Count + (_replayRecord?.Timestamps.Count ?? 0);
+        int marks = TimestampCount;
         painter.Text("+ timestamp" + (marks > 0 ? $" ({marks})" : ""), MarkRect.Location, U(14), Settings.FaintTextColour);
     }
 

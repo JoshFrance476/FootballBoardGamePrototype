@@ -71,7 +71,7 @@ public sealed record Result
 /// <summary>Chances as text.</summary>
 public static class Percent
 {
-    /// <summary>A chance as a whole percentage, like "80%". Halves round to even, like Python.</summary>
+    /// <summary>A chance as a whole percentage, like "80%". Halves round up.</summary>
     public static string Of(double chance) =>
-        Math.Round(chance * 100, MidpointRounding.ToEven).ToString(CultureInfo.InvariantCulture) + "%";
+        Rounding.HalfUp(chance * 100).ToString(CultureInfo.InvariantCulture) + "%";
 }

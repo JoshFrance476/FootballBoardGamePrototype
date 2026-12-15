@@ -6,8 +6,7 @@ using Microsoft.Xna.Framework;
 
 namespace FootballGame.Tests;
 
-/// <summary>The match against the Python game's screenshots (reference/export/screens/13 to 17), made the same
-/// way as its tools/export_screens.py made them: both teams human, at 1920 x 1009, in light colours.</summary>
+/// <summary>The match screen, in a hidden window.</summary>
 [Collection("app")]
 public sealed class MatchScreenTests(RunningApp running)
 {
@@ -17,69 +16,29 @@ public sealed class MatchScreenTests(RunningApp running)
 
     private void WithMatch(Action<App, GameScreen> use) => running.With(app =>
     {
-        // Josh's settings have dark mode on, but the screenshot tool never swaps its colours in, so the
-        // pause menu says "Dark mode: On" over light colours
-        app.Settings.DarkMode = true;
         var screen = new GameScreen(app);
         app.Push(screen);
         use(app, screen);
     }, BothHuman, WindowSize);
 
-    /// <summary>Update the top screen and compare what's drawn with a screenshot.</summary>
-    private static void AssertLooksLike(App app, string name, int allowed = 20)
-    {
-        app.Top!.Update();
-        RunningApp.AssertLooksLike(app, ReferenceData.ScreenPath(name), allowed);
-    }
-
-    /// <summary>Where a tile's centre is on the screen, rounded, as export_screens works it out.</summary>
-    private static Point TilePoint(GameScreen screen, Hex coord)
-    {
-        var centre = screen.Match().Pitch.Layout.Centre(coord);
-        return new((int)Math.Round(centre.X, MidpointRounding.ToEven), (int)Math.Round(centre.Y, MidpointRounding.ToEven));
-    }
-
-    /// <summary>The first outfield player of the team to play gets the ball and is clicked on, their first
-    /// passing action is chosen, and the mouse goes over its first target.</summary>
-    internal static void AimPass(App app, GameScreen screen)
-    {
-        var game = screen.Game;
-        var carrier = game.Board.Tiles.First(tile => tile.Player is { IsKeeper: false } player && player.Team == game.ActiveTeam);
-        game.Board.Ball = carrier.Coord;
-        var at = TilePoint(screen, carrier.Coord);
-        app.Dispatch(new(InputKind.MouseDown, at, Button: 1));
-        app.Dispatch(new(InputKind.MouseUp, at, Button: 1));
-        var pass = carrier.Player!.Actions.FirstOrDefault(name => name.Contains("pass"));
-        Assert.NotNull(pass);
-        game.ChooseAction(pass);
-        var target = game.Options.Keys.Order().First();
-        app.Dispatch(new(InputKind.MouseMove, TilePoint(screen, target)));
-    }
-
+    /// <summary>Each timestamp is counted once, before and after the replay is saved at full time.</summary>
     [Fact]
-    public void KickOffLooksLikePythons() => WithMatch((app, _) => AssertLooksLike(app, "13_match_kickoff"));
-
-    [Fact]
-    public void AimingAPassLooksLikePythons() => WithMatch((app, screen) =>
+    public void TimestampsAreCountedOnce() => WithMatch((app, screen) =>
     {
-        AimPass(app, screen);
-        AssertLooksLike(app, "14_match_pass_aimed");
-    });
-
-    [Fact]
-    public void PausedLooksLikePythons() => WithMatch((app, screen) =>
-    {
-        AimPass(app, screen);
-        app.Push(new PauseScreen(app, screen));
-        AssertLooksLike(app, "15_match_paused");
-    });
-
-    [Fact]
-    public void TimestampNoteLooksLikePythons() => WithMatch((app, screen) =>
-    {
-        AimPass(app, screen);
-        app.Push(new NoteScreen(app, "Add a timestamp", "", _ => { }, screen));
-        AssertLooksLike(app, "16_match_timestamp_note");
+        void Mark(string note)
+        {
+            app.Dispatch(new(InputKind.MouseDown, screen.MarkRect.Center, Button: 1));
+            app.Dispatch(new(InputKind.Text, Text: note));
+            app.Dispatch(new(InputKind.KeyDown, Key: Key.Enter));
+        }
+        Mark("early");
+        Assert.Equal(1, screen.TimestampCount);
+        screen.Game.Over = true;
+        app.Top!.Update();          // saves the replay
+        Assert.Equal(1, screen.TimestampCount);
+        Mark("late");
+        Assert.Equal(2, screen.TimestampCount);
+        Assert.Equal(["early", "late"], Assert.Single(app.Replays.List()).Replay.Timestamps.Select(mark => mark.Note));
     });
 
     /// <summary>Call Update until a condition holds, for up to some seconds. True if it did.</summary>
@@ -120,30 +79,4 @@ public sealed class MatchScreenTests(RunningApp running)
         settings.AiPlanSeconds = 0.5;
         settings.AiMoveDelay = 0;
     }, WindowSize);
-
-    /// <summary>What export_screens does after aiming the pass: three turns of one step each.</summary>
-    internal static void PlayAFewSteps(Core.Game game)
-    {
-        game.Selected = null;
-        game.ChosenAction = null;
-        for (int i = 0; i < 3; i++)
-        {
-            var tile = game.OwnTiles().FirstOrDefault(tile => game.CanStep(tile) && game.StepTargets(tile).Count > 0);
-            if (tile == null)
-                break;
-            game.Perform(new(tile.Coord, Move.Step, game.StepTargets(tile)[0]));
-            game.EndTurn();
-        }
-    }
-
-    /// <summary>A few steps and ends of turn, then full time.</summary>
-    [Fact]
-    public void FullTimeLooksLikePythons() => WithMatch((app, screen) =>
-    {
-        AimPass(app, screen);
-        PlayAFewSteps(screen.Game);
-        screen.Game.Over = true;
-        AssertLooksLike(app, "17_match_full_time");
-        Assert.Single(Directory.GetFiles(app.Replays.Folder));      // saved at full time, and only once
-    });
 }
