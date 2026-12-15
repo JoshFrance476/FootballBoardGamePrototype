@@ -1,0 +1,10 @@
+# Build output
+bin/
+obj/
+
+# Editor files
+.vs/
+*.user
+
+# Python cache, made when the reference tools run
+__pycache__/

@@ -1,0 +1,429 @@
+{
+  "ACTIONS": {
+    "reposition": {
+      "self": [[1, 0], [-1, 0], [1, -1], [0, 1], [0, -1], [-1, 1]],
+      "ball": "with_player",
+      "face_movement": true
+    },
+    "sprint": {
+      "requires": ["no_possession"],
+      "self": [[2, -1], [2, -2], [2, 0], [1, 1], [0, 2]]
+    },
+    "pass": {
+      "requires": ["possession"],
+      "ball": [[2, 0], [2, -2], [2, -1], [0, 2], [1, 1]]
+    },
+    "lob": {
+      "requires": ["possession"],
+      "ball": [[3, -3], [0, 3], [2, 2], [4, -2], [4, 0]],
+      "lofted": true
+    },
+    "pass and move": {
+      "requires": ["possession"],
+      "self": [2, 0],
+      "ball": [[1, 2], [3, -2], [2, -2], [0, 2]]
+    },
+    "dribble": {
+      "requires": ["possession"],
+      "self": [[2, -1], [1, 1], [2, -2], [0, 2]],
+      "ball": "with_player"
+    },
+    "backheel": {
+      "requires": ["possession"],
+      "ball": [[-1, -1], [-2, 1], [-2, 0], [-1, 0]],
+      "lofted": true
+    },
+    "shoot": {
+      "requires": ["possession"],
+      "shoot": true
+    },
+    "turn": {
+      "turn": true
+    },
+    "drop-kick": {
+      "requires": ["possession", "goalkeeper", "in_own_box"],
+      "ball": [[5, 0], [2, 3], [5, -3], [6, -2], [4, 2]],
+      "lofted": true
+    },
+    "throw": {
+      "requires": ["possession", "goalkeeper", "in_own_box"],
+      "ball": [[1, 1], [2, -1], [3, -1], [2, 1], [2, -3], [-1, 3], [3, -2], [1, 2]]
+    },
+    "shove": {
+      "shove": true,
+      "face_movement": true
+    },
+    "turn and run": {
+      "requires": ["possession"],
+      "self": [-2, 0],
+      "ball": "with_player",
+      "turn": true
+    },
+    "cross": {
+      "requires": ["possession"],
+      "ball": [[-1, 3], [2, -3], [2, -4], [-2, 4]],
+      "lofted": true
+    }
+  },
+  "ACTIONS_PER_TURN": {
+    "home": 1,
+    "away": 1
+  },
+  "ACTION_PRESETS": {
+    "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"]
+  },
+  "ACTION_SLOTS": 8,
+  "AI_ACTION_COST": 0.01,
+  "AI_CHASE_BOOST": {
+    "behind": 0.75,
+    "level": 0.25,
+    "ahead": 0.0
+  },
+  "AI_DEBUG": false,
+  "AI_ENGINE": "planner",
+  "AI_EXPLORATION": 0.25,
+  "AI_FOCUS_RADIUS": 2,
+  "AI_LOOKAHEAD_TURNS": 4,
+  "AI_MOVE_DELAY": 1.0,
+  "AI_PLANS_CHECKED": 20,
+  "AI_PLAN_SECONDS": 5.0,
+  "AI_PLAN_WIDTH": 16,
+  "AI_PLAYOUT_CANDIDATES": 4,
+  "AI_PLAYOUT_RANDOM": 0.2,
+  "AI_POSITION_MIN_GAIN": 0.005,
+  "AI_PRIOR_VISITS": 2,
+  "AI_PROGRESS_CURVE": 2.0,
+  "AI_PROGRESS_STOP": null,
+  "AI_REPLIES_CHECKED": 4,
+  "AI_REPLY_WIDTH": 8,
+  "AI_RESULT_WEIGHT": 2.0,
+  "AI_SEED": null,
+  "AI_THINK_SECONDS": 1.0,
+  "AI_WEIGHTS": {
+    "goal": 2.0,
+    "possession": 0.05,
+    "loose_ball": 0.15,
+    "progress": 0.9,
+    "shot_chance": 0.15,
+    "ball_safety": 0.15,
+    "shot_threat": 0.45,
+    "support": 0.1,
+    "cover": 0.1,
+    "pressing": 0.08,
+    "runs": 0.08,
+    "trapped": 0.15
+  },
+  "AI_WIDENING": 2.0,
+  "AI_WIDENING_POWER": 0.5,
+  "ATTACKING_GOAL": {
+    "home": "right",
+    "away": "left"
+  },
+  "BACKGROUND_COLOUR": [255, 255, 255],
+  "BALL_COLOUR": [255, 255, 255],
+  "BALL_RADIUS": 8,
+  "BALL_ROUTE_COLOUR": [255, 210, 60],
+  "BASE_ACTIONS": ["reposition", "pass", "shoot", "turn"],
+  "BLACK": [0, 0, 0],
+  "BLUE": [0, 0, 255],
+  "BOARD_COLS": 11,
+  "BOARD_ROWS": 7,
+  "BORDER_WIDTH": 4,
+  "BOX_COLOUR": [0, 108, 0],
+  "BUTTON_ACTIVE_COLOUR": [255, 255, 0],
+  "BUTTON_ACTIVE_TEXT_COLOUR": [0, 0, 0],
+  "BUTTON_COLOUR": [60, 60, 60],
+  "BUTTON_DISABLED_COLOUR": [200, 200, 200],
+  "BUTTON_DISABLED_TEXT_COLOUR": [140, 140, 140],
+  "BUTTON_FONT_SIZE": 18,
+  "BUTTON_GAP": 8,
+  "BUTTON_MARGIN": 12,
+  "BUTTON_PADDING": 6,
+  "BUTTON_RADIUS": 6,
+  "BUTTON_SIZE": [120, 44],
+  "BUTTON_TEXT_COLOUR": [255, 255, 255],
+  "CONTROLLERS": {
+    "home": "human",
+    "away": "ai"
+  },
+  "DARK_GREY": [60, 60, 60],
+  "DARK_MODE": true,
+  "DARK_MODE_COLOURS": {
+    "BACKGROUND_COLOUR": [28, 30, 34],
+    "TEXT_COLOUR": [232, 232, 235],
+    "FAINT_TEXT_COLOUR": [145, 148, 155],
+    "ERROR_COLOUR": [255, 120, 120],
+    "FULL_TIME_PANEL_COLOUR": [48, 51, 58],
+    "FULL_TIME_SHADE": [0, 0, 0, 150],
+    "BUTTON_COLOUR": [78, 82, 94],
+    "BUTTON_TEXT_COLOUR": [240, 240, 242],
+    "BUTTON_DISABLED_COLOUR": [48, 50, 56],
+    "BUTTON_DISABLED_TEXT_COLOUR": [105, 108, 115],
+    "INPUT_COLOUR": [42, 44, 50],
+    "STRIPE_COLOUR": [40, 43, 49],
+    "HIGHLIGHT_ROW_COLOUR": [95, 82, 28],
+    "PITCH_GREEN": [0, 96, 0],
+    "BOX_COLOUR": [0, 78, 0],
+    "MID_GREY": [110, 113, 120]
+  },
+  "ERROR_COLOUR": [190, 0, 0],
+  "FACING_BASE": 12,
+  "FACING_COLOUR": [255, 255, 255],
+  "FACING_HALF_WIDTH": 6,
+  "FACING_TIP": 20,
+  "FAINT_TEXT_COLOUR": [140, 140, 140],
+  "FONT_NAME": "bahnschrift",
+  "FONT_SIZE": 32,
+  "FULLSCREEN": false,
+  "FULL_TIME_PANEL_COLOUR": [240, 240, 240],
+  "FULL_TIME_PANEL_SIZE": [440, 170],
+  "FULL_TIME_SHADE": [0, 0, 0, 120],
+  "GOAL_COLOURS": {
+    "left": [130, 160, 255],
+    "right": [255, 140, 140]
+  },
+  "HEX_GAP": 4,
+  "HEX_SIZE": 30,
+  "HIGHLIGHT_ROW_COLOUR": [255, 236, 160],
+  "INITIAL_BALL": [3, 3],
+  "INITIAL_SETUP": {
+    "home": [
+      {
+        "number": 13,
+        "slots": ["drop-kick"],
+        "position": [-2, 3],
+        "role": "goalkeeper",
+        "look": {
+          "base": "base1",
+          "head": "head1",
+          "features": "features1",
+          "hair": "hair4"
+        }
+      },
+      {
+        "number": 27,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [0, 2],
+        "look": {
+          "base": "base1",
+          "head": "head3",
+          "features": "features2",
+          "hair": "hair1"
+        }
+      },
+      {
+        "number": 59,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [-1, 4],
+        "look": {
+          "base": "base1",
+          "head": "head2",
+          "features": "features2",
+          "hair": "hair4"
+        }
+      },
+      {
+        "number": 79,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [2, 1],
+        "look": {
+          "base": "base1",
+          "head": "head2",
+          "features": "features1",
+          "hair": "hair3"
+        }
+      },
+      {
+        "number": 10,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [0, 5],
+        "look": {
+          "base": "base1",
+          "head": "head2",
+          "features": "features2",
+          "hair": "hair1"
+        }
+      },
+      {
+        "number": 9,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [2, 3],
+        "look": {
+          "base": "base1",
+          "head": "head1",
+          "features": "features1",
+          "hair": "hair4"
+        }
+      }
+    ],
+    "away": [
+      {
+        "number": 33,
+        "slots": ["drop-kick"],
+        "position": [8, 3],
+        "role": "goalkeeper",
+        "look": {
+          "base": "base1",
+          "head": "head1",
+          "features": "features1",
+          "hair": "hair2"
+        }
+      },
+      {
+        "number": 89,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [7, 2],
+        "look": {
+          "base": "base1",
+          "head": "head3",
+          "features": "features1",
+          "hair": "hair6"
+        }
+      },
+      {
+        "number": 38,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [6, 4],
+        "look": {
+          "base": "base1",
+          "head": "head3",
+          "features": "features2",
+          "hair": "hair4"
+        }
+      },
+      {
+        "number": 20,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [6, 1],
+        "look": {
+          "base": "base1",
+          "head": "head2",
+          "features": "features2",
+          "hair": "hair3"
+        }
+      },
+      {
+        "number": 39,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [4, 5],
+        "look": {
+          "base": "base1",
+          "head": "head1",
+          "features": "features2",
+          "hair": "hair7"
+        }
+      },
+      {
+        "number": 87,
+        "slots": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"],
+        "position": [4, 3],
+        "look": {
+          "base": "base1",
+          "head": "head2",
+          "features": "features2",
+          "hair": "hair6"
+        }
+      }
+    ]
+  },
+  "INPUT_COLOUR": [255, 255, 255],
+  "INTERCEPT_CHANCE": 0.2,
+  "KEEPER_BASE_ACTIONS": ["reposition", "pass", "throw", "turn"],
+  "KEEPER_BOX_RADIUS": 2,
+  "KEEPER_COLOURS": {
+    "home": [0, 0, 140],
+    "away": [150, 0, 0]
+  },
+  "KEEPER_SAVE_CHANCE": {
+    "0": 0.2,
+    "1": 0.1,
+    "2": 0.05
+  },
+  "LIGHT_BLUE": [130, 160, 255],
+  "LIGHT_GREY": [200, 200, 200],
+  "LIGHT_RED": [255, 140, 140],
+  "LOFTED_MISS_CHANCE": 0.25,
+  "MATCH_UI_MIN_SCALE": 0.8,
+  "MATCH_UI_SCALE": 1.45,
+  "MID_GREY": [140, 140, 140],
+  "MISS_COLOUR": [120, 200, 255],
+  "MOVE_TARGET_COLOUR": [0, 0, 0],
+  "OUT_OF_HALF_SHADE": [0, 0, 0, 110],
+  "PITCH_GREEN": [0, 128, 0],
+  "PLAYER_NUMBER_COLOUR": [255, 255, 255],
+  "PLAYER_NUMBER_SCALE": 0.55,
+  "PREVIEW_BALL_WIDTH": 2,
+  "PREVIEW_PLAYER_INSET": 9,
+  "PREVIEW_PLAYER_WIDTH": 3,
+  "PREVIEW_TARGET_COLOUR": [215, 215, 215],
+  "RANKING_DRAW_SHARE": 0.1,
+  "RANKING_LOSS_HALF_GAP": 300,
+  "RANKING_LOSS_MAX": 50,
+  "RANKING_MIN_WIN": 10,
+  "RANKING_POINTS_PER_PLACE": 10,
+  "RANKING_TEAMS": 100,
+  "RANKING_TOP_RATING": 2000,
+  "RANKING_WIN_SHARE": 0.5,
+  "RECEIVE_POSSESSION_ACTIONS": 1,
+  "RED": [255, 0, 0],
+  "REPLAY_FOLDER": "replays",
+  "ROUTE_COLOUR": [255, 255, 255],
+  "ROUTE_WASH_ALPHA": 90,
+  "SCORE_Y": 6,
+  "SCREEN_SIZE": [800, 600],
+  "SELECTED_BORDER_WIDTH": 5,
+  "SELECTED_COLOUR": [255, 255, 0],
+  "SHIFTED_ROWS": "top",
+  "SHOT_CHANCE": {
+    "1": 1.0,
+    "2": 0.6,
+    "3": 0.3
+  },
+  "SHOW_GRID": false,
+  "SPRITE_GOAL_ALPHA": 110,
+  "SPRITE_SCALE": "auto",
+  "START_POSSESSION_ACTIONS": 1,
+  "STEP_TARGET_COLOUR": [120, 230, 255],
+  "STEP_TARGET_WIDTH": 3,
+  "STRIPE_COLOUR": [228, 228, 228],
+  "TACKLE_CHANCE": {
+    "front": 0.8,
+    "behind": 0.4
+  },
+  "TACKLE_POSSESSION_ACTIONS": 1,
+  "TAG_COLOURS": {
+    "move": [140, 200, 255],
+    "dribble": [120, 220, 160],
+    "pass": [255, 220, 120],
+    "lob": [255, 180, 110],
+    "shoot": [255, 135, 135],
+    "shove": [200, 160, 255],
+    "turn": [205, 205, 205]
+  },
+  "TAG_TEXT_COLOUR": [20, 20, 20],
+  "TEAM_COLOURS": {
+    "home": [0, 0, 255],
+    "away": [255, 0, 0]
+  },
+  "TEAM_FACING": {
+    "home": 0,
+    "away": 3
+  },
+  "TEAM_NAMES": {
+    "home": "Home",
+    "away": "Away"
+  },
+  "TEAM_SHIRTS": {
+    "home": "shirt4",
+    "away": "shirt5"
+  },
+  "TEXT_COLOUR": [0, 0, 0],
+  "THREAT_COLOUR": [255, 120, 0],
+  "TOOLTIP_BORDER_COLOUR": [140, 140, 140],
+  "TOOLTIP_FONT_SIZE": 18,
+  "TURNS_PER_TEAM": 15,
+  "UI_POSITION": [10, 428],
+  "USE_SPRITES": true,
+  "WHITE": [255, 255, 255],
+  "YELLOW": [255, 255, 0]
+}
