@@ -139,7 +139,7 @@ warnings. Josh hasn't played a match in the real window yet.
 - `RankedGameScreen` waits for step 10: `GameScreen` has the virtual `FullTime`, `FullTimeChoice`,
   `LeaveLabel` and `RankedName` it needs.
 
-**Step 10 (every other screen) is done, not committed yet.** All 243 tests pass with no warnings.
+**Step 10 (every other screen) is done and committed to `main`.** All 243 tests pass with no warnings.
 Running the whole suite at once used over 2 GB of memory, so run it in groups (by test class).
 
 | Step 10 piece | Result |
