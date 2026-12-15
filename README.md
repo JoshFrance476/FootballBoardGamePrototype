@@ -1,5 +1,7 @@
 ## A WIP chess-like football board game
 
+dotnet run --project src/FootballGame
+
 Disclaimer: 100% AI-coded. I closely guided Claude Opus 5.5 to build the Python/PyGame version, and then used Claude Code to rewrite into C#/Monogame.
 I have barely even looked at the codebase myself, but so is the future of SWE. 
 The game idea and mechanics are my work. 
