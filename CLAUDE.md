@@ -341,6 +341,11 @@ Add quirks here as the port finds them:
   shows as 12%, and 2.5 ranking points count as 2. Rounding halves up is what
   players would expect.
 
+- **The planner's last plan when time runs out** (`Planner.ReplyValue`): once
+  `AI_PLAN_SECONDS` is up, the plan being checked is scored without the
+  opponent's replies, so it can look better than it is and be chosen. It would
+  be fairer to drop a plan that wasn't checked fully.
+
 ## Fonts
 
 The Python game uses `FONT_NAME = "bahnschrift"`, a Windows font. Use it for

@@ -25,7 +25,8 @@ namespace FootballGame.Core;
 /// after twice that many turns.</summary>
 public sealed partial class Game
 {
-    private Func<double> _roll;
+    /// <summary>Where dice rolls come from: a random number from 0 up to 1.</summary>
+    internal Func<double> Roll { get; set; }
 
     public Board Board { get; private init; }
     public Settings Settings => Board.Settings;
@@ -62,7 +63,7 @@ public sealed partial class Game
     public Game(Board board, Func<double>? roll = null)
     {
         Board = board;
-        _roll = roll ?? Random.Shared.NextDouble;
+        Roll = roll ?? Random.Shared.NextDouble;
         TurnLimit = Settings.TurnsPerTeam > 0 ? 2 * Settings.TurnsPerTeam : null;
         StartTurn(Team.Home);
     }
@@ -70,7 +71,7 @@ public sealed partial class Game
     private Game(Game other, Func<double>? roll)
     {
         Board = other.Board.Clone();
-        _roll = roll ?? other._roll;
+        Roll = roll ?? other.Roll;
         Score = other.Score;
         TurnNumber = other.TurnNumber;
         TurnLimit = other.TurnLimit;
@@ -267,7 +268,7 @@ public sealed partial class Game
             // Going past opponents: each gets a tackle, in order
             var risks = Challenges.CarryTackles(Board, tile, target);
             foreach (var risk in risks)
-                if (_roll() < risk.Chance)
+                if (Roll() < risk.Chance)
                 {
                     Board.Ball = risk.At;
                     hasBall = false;                    // the step still happens, without the ball
@@ -280,7 +281,7 @@ public sealed partial class Game
         else if (Challenges.MovingTackle(Board, tile, target) is { } tackle)
         {
             // Stepping across the opponent with the ball tackles them
-            tackleWon = _roll() < tackle.Chance;
+            tackleWon = Roll() < tackle.Chance;
             Message = $"Tackle {(tackleWon ? "won" : "failed")} ({Percent.Of(tackle.Chance)})";
         }
 
@@ -300,7 +301,7 @@ public sealed partial class Game
     {
         var outcome = ActionOutcomes.For(Board, tile, action)[target];
         ActionsRemaining--;
-        var result = ActionDice.Apply(Board, tile, outcome, _roll);
+        var result = ActionDice.Apply(Board, tile, outcome, Roll);
         var movedTo = result.Tile.Coord;
         PlayerMoved(tile.Coord, movedTo);
         LastActions[movedTo] = action;
