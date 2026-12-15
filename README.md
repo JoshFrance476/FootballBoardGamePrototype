@@ -1,10 +1,10 @@
 ## A WIP chess-like football board game
 
-Disclaimer: 100% AI-coded. I have barely even looked at the codebase myself, but so is the future of SWE. 
-The game idea and mechanics are my work, and I have closely guided the AI (Claude Opus 5.5) to bring it to life. 
+Disclaimer: 100% AI-coded. I closely guided Claude Opus 5.5 to build the Python/PyGame version, and then used Claude Code to rewrite into C#/Monogame.
+I have barely even looked at the codebase myself, but so is the future of SWE. 
+The game idea and mechanics are my work. 
 The pixelated graphics (pitch, players, ball etc) are my work, made in my 'Pixel Art Editor' software - also public on GitHub (Also AI-coded). 
-All menu layouts are AI designed. 
-The reason for the flat file structure is so I can easily ctrl-c ctrl-v updated ai-generated files in. 
+All menu layouts are AI designed.  
 
 A 5v5 football board game. You play against a computer opponent (a minimax algorithm with a hand-written evaluation function).
 Each player has a selection of actions (passing, lobbing, dribbling, moving, shoving, shooting). 
