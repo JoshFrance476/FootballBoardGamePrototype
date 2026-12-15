@@ -9,3 +9,6 @@ obj/
 # Finished matches, saved by the game
 /replays/
 /settings.json.bak
+
+# How the effects were left
+/effects/current.json

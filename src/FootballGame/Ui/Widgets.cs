@@ -82,9 +82,10 @@ public sealed class Confirm : IWidget
     private readonly Action _onConfirm;
     private double _armedUntil;
 
-    public Confirm(Rectangle rect, string label, string confirmLabel, Action onConfirm, Func<bool>? enabled = null)
+    public Confirm(Rectangle rect, string label, string confirmLabel, Action onConfirm, Func<bool>? enabled = null,
+                   int? size = null)
     {
-        _button = new(rect, () => Armed ? confirmLabel : label, Click, enabled, () => Armed);
+        _button = new(rect, () => Armed ? confirmLabel : label, Click, enabled, () => Armed, size);
         _onConfirm = onConfirm;
     }
 

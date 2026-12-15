@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Screen effects. Knows nothing about football, and must never reference the game or its rules: it takes a
+       picture in and gives a picture back, so it can be taken out again (see CLAUDE.md). -->
+
+  <ItemGroup>
+    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.6.1" />
+  </ItemGroup>
+
+  <!-- Compile the shaders that have changed, with the compiler in .config/dotnet-tools.json, and put them inside
+       the .dll under their file names. -->
+  <ItemGroup>
+    <Shader Include="Shaders\*.fx" />
+    <None Include="Shaders\*.fx" />
+  </ItemGroup>
+
+  <Target Name="RestoreShaderCompiler" Inputs="@(Shader)" Outputs="@(Shader->'$(IntermediateOutputPath)%(Filename).mgfx')">
+    <Exec Command="dotnet tool restore" StandardOutputImportance="low" />
+  </Target>
+
+  <Target Name="CompileShaders" BeforeTargets="AssignTargetPaths" DependsOnTargets="RestoreShaderCompiler"
+          Inputs="@(Shader)" Outputs="$(IntermediateOutputPath)%(Filename).mgfx">
+    <Exec Command="dotnet mgfxc &quot;%(Shader.Identity)&quot; &quot;$(IntermediateOutputPath)%(Filename).mgfx&quot; /Profile:OpenGL"
+          StandardOutputImportance="low" />
+  </Target>
+
+  <Target Name="EmbedShaders" BeforeTargets="AssignTargetPaths" DependsOnTargets="CompileShaders">
+    <ItemGroup>
+      <EmbeddedResource Include="@(Shader->'$(IntermediateOutputPath)%(Filename).mgfx')" LogicalName="%(Filename).mgfx" />
+    </ItemGroup>
+  </Target>
+
+</Project>

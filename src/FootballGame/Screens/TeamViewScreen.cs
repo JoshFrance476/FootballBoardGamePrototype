@@ -117,7 +117,9 @@ public sealed class TeamViewScreen : Screen
             else
                 borders.Add((_selected.Coord, border));
         }
-        Pitch().DrawBoard(_board, borders, ball: PitchPainter.BallAt.Nowhere);
+        var pitch = Pitch();
+        pitch.DrawBoard(_board, borders, ball: PitchPainter.BallAt.Nowhere);
+        painter.PitchDone(pitch.Layout);
         painter.Text(Heading(), (10, 4), bold: true);
         if ((_hovered ?? _selected) is { } shown)
             painter.Wrapped(PlayerText(shown), new(20, Settings.UiPosition.Y + 4, Width - 40, 48), 15);

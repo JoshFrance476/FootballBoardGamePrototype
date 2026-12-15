@@ -1,0 +1,16 @@
+{
+  "CRT": {
+    "On": true,
+    "Scanlines": 0.25,
+    "Line size": 1,
+    "Stripes": 0.05,
+    "Stripe width": 1,
+    "Corners": 0.15,
+    "Brightness": 1.15
+  },
+  "Glow": {
+    "On": true,
+    "Strength": 0.15,
+    "Size": 1
+  }
+}

@@ -1,0 +1,131 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+
+namespace FootballGame.Effects;
+
+/// <summary>Sits between the game and the window. The game draws its frame as usual, but onto a picture, and each
+/// effect that's on changes the picture in turn. When it's off, the game draws straight to the window.
+///
+/// Effects that are only for the pitch are used part of the way through the frame, when the pitch is finished but
+/// nothing has been drawn over it yet (<see cref="DrawPitch"/>).</summary>
+public sealed class EffectsLayer : IDisposable
+{
+    private readonly GraphicsDevice _device;
+    private readonly SpriteBatch _batch;
+    private readonly Canvas _frame, _even, _odd;
+    private readonly Canvas _pitch, _pitchEven, _pitchOdd, _pitchChanged;
+    private bool _drawing;      // the game is drawing its frame on _frame
+
+    public EffectsLayer(GraphicsDevice device)
+    {
+        _device = device;
+        _batch = new(device);
+        // The frame has to keep what's on it while the pitch's effects are worked out
+        (_frame, _even, _odd) = (new(device, keeps: true), new(device), new(device));
+        (_pitch, _pitchEven, _pitchOdd, _pitchChanged) = (new(device), new(device), new(device), new(device));
+        Effects = [new Smoothing(device), new Crt(device), new Glow(device)];
+    }
+
+    /// <summary>The switch for all of it.</summary>
+    public bool On { get; set; }
+
+    /// <summary>Every effect, in the order they're used: smoothing comes first, so it doesn't blur the scanlines.</summary>
+    public IReadOnlyList<ScreenEffect> Effects { get; }
+
+    /// <summary>Draw a frame.</summary>
+    /// <param name="size">The window's size in pixels.</param>
+    /// <param name="scene">What the effects can know about the frame. Only asked for if they're on.</param>
+    /// <param name="paint">Draws the game.</param>
+    public void Draw(Point size, Func<Scene> scene, Action paint)
+    {
+        if (!On || !Effects.Any(effect => effect.On) || size.X < 1 || size.Y < 1)
+        {
+            paint();
+            return;
+        }
+
+        // Where the game would have drawn: the window, unless something else is being drawn on
+        var window = _device.GetRenderTargets().FirstOrDefault().RenderTarget as RenderTarget2D;
+        var picture = _frame.Get(size);
+        _device.SetRenderTarget(picture);
+        _drawing = true;
+        try
+        {
+            paint();
+        }
+        finally
+        {
+            _drawing = false;
+        }
+
+        var effects = OnFor(pitch: false);
+        if (effects.Count == 0)     // they were all for the pitch
+            ScreenEffect.Fill(_batch, picture, window, size, null, SamplerState.PointClamp);
+        else
+            Run(effects, picture, scene() with { WindowHeight = size.Y }, window, _even, _odd);
+    }
+
+    /// <summary>There are effects on that are only for the pitch, so DrawPitch is needed.</summary>
+    public bool WantsPitch => On && OnFor(pitch: true).Count > 0;
+
+    /// <summary>Use the pitch's effects on what's been drawn so far. Call it while the game is drawing its frame, once
+    /// the pitch is finished, and with nothing waiting to be drawn.</summary>
+    /// <param name="area">Where the pitch is, in the window's pixels.</param>
+    /// <param name="scene">What the effects can know, with positions in the window's pixels.</param>
+    public void DrawPitch(Rectangle area, Scene scene)
+    {
+        if (!_drawing || !WantsPitch || _device.GetRenderTargets().FirstOrDefault().RenderTarget is not RenderTarget2D frame)
+            return;
+        area = Rectangle.Intersect(area, frame.Bounds);
+        if (area.IsEmpty)
+            return;
+
+        // The effects get a picture of just the pitch, so darker corners are the pitch's, and glow stays on it
+        var size = area.Size;
+        var pitch = _pitch.Get(size);
+        Copy(frame, area, pitch, new(Point.Zero, size));
+        var changed = _pitchChanged.Get(size);
+        scene = scene with { ArtCorner = scene.ArtCorner - area.Location, WindowHeight = frame.Height };
+        Run(OnFor(pitch: true), pitch, scene, changed, _pitchEven, _pitchOdd);
+        Copy(changed, new(Point.Zero, size), frame, area);
+    }
+
+    private List<ScreenEffect> OnFor(bool pitch) =>
+        [.. Effects.Where(effect => effect.On && effect.PitchOnly == pitch)];
+
+    /// <summary>Use effects one after another. The last one draws on the output.</summary>
+    private void Run(List<ScreenEffect> effects, RenderTarget2D picture, Scene scene, RenderTarget2D? output,
+                     Canvas even, Canvas odd)
+    {
+        for (int i = 0; i < effects.Count; i++)
+        {
+            // An effect can't draw on the picture it's reading, so they take turns with two
+            var next = i == effects.Count - 1 ? output : (i % 2 == 0 ? even : odd).Get(picture.Bounds.Size);
+            effects[i].Apply(_batch, picture, scene, next);
+            if (next != null)
+                picture = next;
+        }
+    }
+
+    private void Copy(Texture2D from, Rectangle part, RenderTarget2D to, Rectangle place)
+    {
+        _device.SetRenderTarget(to);
+        _batch.Begin(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp);
+        _batch.Draw(from, place, part, Color.White);
+        _batch.End();
+    }
+
+    public void Dispose()
+    {
+        foreach (var effect in Effects)
+            effect.Dispose();
+        _frame.Dispose();
+        _even.Dispose();
+        _odd.Dispose();
+        _pitch.Dispose();
+        _pitchEven.Dispose();
+        _pitchOdd.Dispose();
+        _pitchChanged.Dispose();
+        _batch.Dispose();
+    }
+}

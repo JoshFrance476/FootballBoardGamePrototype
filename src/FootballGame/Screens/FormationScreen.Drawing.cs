@@ -40,6 +40,7 @@ public sealed partial class FormationScreen
         }
         else if (_dragging == "ball" && moved)
             pitch.DrawBallAt(_mouse);
+        painter.PitchDone(pitch.Layout);
 
         string counts = string.Join("    ", Settings.InitialSetup.Each().Where(each => _teams.Contains(each.Team))
                                                    .Select(each => $"{Settings.TeamNames[each.Team]}: {each.Value.Count}"));

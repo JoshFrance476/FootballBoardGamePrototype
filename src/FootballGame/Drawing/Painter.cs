@@ -77,6 +77,20 @@ public sealed class Painter : IDisposable
         StartBatch();
     }
 
+    /// <summary>Called when a screen has finished its pitch, before it draws anything over it. For effects that only
+    /// change the pitch. Null = none.</summary>
+    internal Action<PitchLayout>? AfterPitch { get; set; }
+
+    /// <summary>The pitch is finished.</summary>
+    public void PitchDone(PitchLayout layout)
+    {
+        if (AfterPitch == null)
+            return;
+        _batch.End();       // what's been drawn so far has to be there
+        AfterPitch(layout);
+        StartBatch();
+    }
+
     // --- Shapes ---
 
     private static Color Blend(Colour colour) => Color.FromNonPremultiplied(colour.R, colour.G, colour.B, colour.Alpha ?? 255);

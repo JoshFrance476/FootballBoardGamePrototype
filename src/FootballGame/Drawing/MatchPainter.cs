@@ -45,6 +45,7 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
         pitch.DrawRoute(route);
         pitch.DrawPlayers(game.Board);
         pitch.DrawBallPreviews(game);
+        painter.PitchDone(pitch.Layout);
         DrawScore(game);
         DrawTurnInfo(game);
         DrawActionButtons(game);

@@ -9,7 +9,7 @@ public enum Key
 {
     Other = 0,
     Backspace = 8, Enter = 13, Escape = 27, Space = 32,
-    F11 = 0x40000044,
+    F9 = 0x40000042, F10 = 0x40000043, F11 = 0x40000044,
     Home = 0x4000004A, PageUp = 0x4000004B, End = 0x4000004D, PageDown = 0x4000004E,
     Right = 0x4000004F, Left = 0x40000050, Down = 0x40000051, Up = 0x40000052,
 }

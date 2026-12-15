@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FootballGame.Core\FootballGame.Core.csproj" />
+    <ProjectReference Include="..\FootballGame.Effects\FootballGame.Effects.csproj" />
   </ItemGroup>
 
   <ItemGroup>

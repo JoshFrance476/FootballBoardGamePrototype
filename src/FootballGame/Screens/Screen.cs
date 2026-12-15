@@ -63,6 +63,11 @@ public abstract class Screen(App app)
         }
     }
 
+    /// <summary>How many pixels one of the art's pixels is drawn as, and where one has its top-left corner. For
+    /// effects that line up with the art. Usually the match's size, so they look the same on every screen.</summary>
+    internal virtual (int Size, Point Corner) ArtPixels() =>
+        (Sizes.PickMatchScales(Settings, App.Sprites, App.Painter.Size).Art, Point.Zero);
+
     /// <summary>Called 60 times a second while it's the top screen.</summary>
     public virtual void Update()
     {

@@ -51,6 +51,7 @@ public sealed class PitchLayout
             var corner = sprites.Pitch(settings.ShowGrid).Pivot;
             _grid = new(Field.X + corner.X * ArtScale, Field.Y + corner.Y * ArtScale);
             HexSize = ArtHexSize * ArtScale / view.Scale;
+            Area = new(Field.X, Field.Y, art.X * ArtScale, art.Y * ArtScale);
             return;
         }
 
@@ -64,6 +65,9 @@ public sealed class PitchLayout
         (HexSize, _gap, _hexSetting) = (size * scale, gap * scale, sizes.Hex);
         _origin = new(area.X + area.Width / 2.0 - (left + right) / 2 * scale,
                       (area.Y + (area.Y + area.Height)) / 2.0 - (top + bottom) / 2 * scale);
+        var from = view.ToPixels(new Spot(left * scale + _origin.X, top * scale + _origin.Y));
+        var to = view.ToPixels(new Spot(right * scale + _origin.X, bottom * scale + _origin.Y));
+        Area = new(from.X, from.Y, to.X - from.X + 1, to.Y - from.Y + 1);      // + 1 for the pixels it ends on
     }
 
     public bool UsesArt { get; }
@@ -73,6 +77,9 @@ public sealed class PitchLayout
 
     /// <summary>With the art: where the field's top-left corner goes, in pixels.</summary>
     public Point Field { get; }
+
+    /// <summary>What the pitch covers, in pixels.</summary>
+    public Rectangle Area { get; }
 
     /// <summary>From the centre of a tile to its corners, in layout units.</summary>
     public double HexSize { get; }

@@ -22,6 +22,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
     private readonly List<Screen> _stack = [];
     private Painter? _painter;
     private Sprites.SpriteLibrary? _sprites;
+    private GameEffects? _effects;       // null = none: take this out, and where it's used, to remove them
     private Point _mouse;       // in the window's pixels
 
     private readonly bool _hidden;
@@ -117,6 +118,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
             return;
         Sdl.WatchInput();
         OpenWindow();
+        _effects = new(this, Path.Combine(Folder, "effects"));
         Push(new MainMenu(this));
     }
 
@@ -190,6 +192,8 @@ public sealed class App : Microsoft.Xna.Framework.Game
             _mouse = input.Position;
         if (input.Pressed(Key.F11))
             ToggleFullscreen();
+        else if (_effects?.Handle(input) == true)
+            return;
         else if (Top is { } top)
             using (Painter.Use(ViewFor(top)))
                 top.Handle(input.HasPosition ? input with { Position = ToScreen(input.Position, top) } : input);
@@ -212,7 +216,10 @@ public sealed class App : Microsoft.Xna.Framework.Game
     protected override void Draw(GameTime gameTime)
     {
         FollowWindowSize();
-        Paint();
+        if (_effects != null)
+            _effects.Draw(Paint);
+        else
+            Paint();
         base.Draw(gameTime);
     }
 
@@ -244,6 +251,7 @@ public sealed class App : Microsoft.Xna.Framework.Game
     {
         if (disposing)
         {
+            _effects?.Dispose();
             _painter?.Dispose();
             _sprites?.Dispose();
         }

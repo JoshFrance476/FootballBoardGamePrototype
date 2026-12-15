@@ -92,6 +92,12 @@ public class GameScreen : Screen
         return new(App.Painter, Settings, sizes, new PitchPainter(App.Painter, Settings, App.Sprites, layout));
     }
 
+    internal override (int Size, Point Corner) ArtPixels()
+    {
+        var layout = Match().Pitch.Layout;
+        return (layout.ArtScale, layout.Field);
+    }
+
     /// <summary>A size laid out for 800 x 600, at the match's size.</summary>
     private int U(double size) =>
         (int)Math.Round(size * Sizes.PickMatchScales(Settings, App.Sprites, App.Painter.Size).Ui, MidpointRounding.ToEven);
@@ -375,7 +381,7 @@ public class GameScreen : Screen
     private void DrawHistory(Painter painter, MatchPainter match, int index)
     {
         painter.Fill(Settings.BackgroundColour);
-        DrawFrame(_ => match, _matchRecord, index, Settings);
+        DrawFrame(painter, _ => match, _matchRecord, index, Settings);
         var (x, y) = (match.Layout.Sizes.UiPosition.X, match.Layout.Sizes.UiPosition.Y);
         painter.Text($"Looking back: {_matchRecord.PositionText(index)}", (x, y), U(22), bold: true);
         painter.Text(painter.Fit(_matchRecord.DescribeMove(index), match.Layout.Sizes.Screen.X - 2 * x, U(16)),
@@ -387,11 +393,13 @@ public class GameScreen : Screen
 
     /// <summary>The pitch, ball and score of a recorded position, with the move that led to it marked: where
     /// the player started (cyan) and where they ended up (yellow). (menu.draw_frame)</summary>
+    /// <param name="painter">What to draw with.</param>
     /// <param name="makeMatch">What draws it, given the settings with the replay's pitch and team names.</param>
     /// <param name="record">The replay.</param>
     /// <param name="index">The frame.</param>
     /// <param name="settings">The game's settings.</param>
-    public static void DrawFrame(Func<Settings, MatchPainter> makeMatch, Replay record, int index, Settings settings)
+    public static void DrawFrame(Painter painter, Func<Settings, MatchPainter> makeMatch, Replay record, int index,
+                                 Settings settings)
     {
         var frame = record.Frames[index];
         var (start, end) = (frame.Move?.From, frame.Move?.To);
@@ -404,6 +412,7 @@ public class GameScreen : Screen
         if (start is { } from && start != end)
             borders.Add((from, new(settings.StepTargetColour, settings.StepTargetWidth)));
         match.Pitch.DrawBoard(game.Board, borders);
+        painter.PitchDone(match.Pitch.Layout);
         match.DrawScore(game);
     }
 }

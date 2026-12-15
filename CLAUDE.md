@@ -55,6 +55,7 @@ FootballGame.sln
 settings.json        the game's settings: read at start, written by the in-game Save
 assets/              the art and fonts, loaded at runtime (see Sprites)
 replays/             saved matches (not in git)
+effects/             the screen effects' presets, and how they were left (current.json, not in git)
 src/
   FootballGame.Core/   no MonoGame
     Board/               hex maths, the board, tiles, players
@@ -65,6 +66,7 @@ src/
                          SettingsEditing (the menus' edits, Save, Reload, autosave)
     Replays/             replay files
     Ranked/              the rankings ladder
+  FootballGame.Effects/  screen effects and their shaders. Knows nothing about the game
   FootballGame/        the MonoGame app
     App.cs               window, canvas, screen stack, input
     Ui/                  our own widget kit: Button, Stepper, Choice, Toggle, TextBox, Slider...
@@ -72,6 +74,7 @@ src/
     Drawing/             Painter, the pitch, the match layout and UI
     Sprites/             runtime PNG + JSON loading, players' looks
     Text/                fonts (FreeType + HarfBuzz)
+    Effects/             the effects' keys, panel, and what they're told about a frame
     Theme.cs             dark mode
 tests/
   FootballGame.Tests/  xUnit
@@ -177,6 +180,33 @@ it was in.
   at the shirt's `carry` offset, or (14, 18), mirrored when facing left), ball
   previews, UI. Tile highlights go *under* the players.
 - Shirt numbers and facing triangles are only drawn in coloured-hex mode.
+
+## Screen effects (an experiment)
+
+F9 turns effects on and off, and F10 shows a panel of sliders and presets. They start
+off, and while they're off the game draws straight to the window, exactly as it did before.
+
+- **The game draws its frame as usual**, onto a picture instead of the window, and each effect
+  changes the picture in turn (`EffectsLayer`). The panel is drawn afterwards, so it stays sharp.
+- **Each effect covers the whole screen or just the pitch** (`PitchOnly`). Pitch-only ones are used
+  first, part of the way through the frame: a screen calls `painter.PitchDone` once its pitch and
+  players are drawn, before any text or menus go over them. A new screen with a pitch must call it
+  too. The Actions editor's small grid doesn't count as a pitch.
+- **Keep it easy to take out.** `FootballGame.Effects` must not reference the game. Effects'
+  settings never go in `settings.json`. To remove them all, delete `src/FootballGame.Effects/`,
+  `src/FootballGame/Effects/`, `effects/` and `.config/`, and their references in the solution and
+  `FootballGame.csproj`, then the code that stops building (`_effects` in `App`), `ArtPixels`
+  in `Screen` and `GameScreen`, `PitchDone` and `AfterPitch` in `Painter` and where they're used, and
+  `Area` in `PitchLayout`.
+- **To add an effect:** make a `ScreenEffect` like `Crt`, and put it in `EffectsLayer.Effects`. The
+  panel and presets find its settings by themselves.
+- **Shaders** are `.fx` files in `Shaders/`, compiled by the build with `mgfxc`, the tool in
+  `.config/dotnet-tools.json`.
+- **Scanlines line up with the art:** "Auto" line size is the size the match's art is drawn at.
+- **For shadows and lights later,** `Scene` has room for layers and the objects on the pitch. The
+  game doesn't fill those in yet: `MatchPainter` would have to draw the pitch, players and UI
+  separately.
+- Nothing bends the picture yet. An effect that does must bend mouse positions too.
 
 ## The AI
 
