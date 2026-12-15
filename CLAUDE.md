@@ -12,7 +12,9 @@ What comes next, in order:
 
 1. **Rework the Python quirks** (see the list below): behaviour that's only
    there because the Python game had it.
-2. **New features and effects** (CRT filter, palette swaps, lighting, a 2.5D
+2. **Remove `reference/`** and the tests that compare with it (see The Python
+   reference). From then on this is a standalone C# game.
+3. **New features and effects** (CRT filter, palette swaps, lighting, a 2.5D
    camera, new mechanics), when Josh asks for them.
 
 ## How to work
@@ -82,15 +84,25 @@ tests/
   recording/           Python scripts that recorded extra results into FootballGame.Tests/Data/
 ```
 
-## The Python reference
+## The Python reference (temporary)
 
-`reference/python/` is the game the port copied, kept as a record. Read it,
-don't change it. Until a quirk is reworked, the Python game is still the
-answer to "what should this do?". The tests check it with recorded data, so
-nothing has to run the Python to test.
+`reference/python/` is the game the port copied, and `reference/export/` is
+what it recorded. Read them, don't change them. The Python game's own repo is
+kept on GitHub as an archive.
 
-The export tools need Python 3 and pygame. Run them from `reference/python/`
-only if Josh changes the Python game:
+**`reference/` is only here until the quirks are reworked.** Until then, the
+Python game is the answer to "what should this do?", and the parity and
+screenshot tests show exactly what each rework changes.
+
+Once the quirks are done, delete `reference/` and the tests that compare with
+it: the parity tests, the screenshot tests, and the data recorded from Python
+(`tests/recording/` and what it wrote into `tests/FootballGame.Tests/Data/`).
+After that the game doesn't have to match the Python one: its rules, AI and
+screens can change wherever Josh wants. Keep the tests that don't depend on
+Python, and write new ones for the game as it is.
+
+The Python game is archived, so the export tools shouldn't be needed again.
+For the record, they need Python 3 and pygame, and run from `reference/python/`:
 
 ```
 python tools/export_parity.py ../export
@@ -110,7 +122,7 @@ dotnet test tests/FootballGame.Tests --filter "FullyQualifiedName~MenuScreenTest
 The heavy ones are `AiPlayTests` and `PlannerParityTests` (about a minute
 together). At the end of the port, 256 tests passed with no warnings.
 
-What they check:
+What they check (the parity and screenshot tests go when `reference/` does):
 
 - **Parity tests** (`RulesParityTests`, `EvaluationTests`, `HexMathTests`,
   `RankingTests` and others): the C# game does what the Python game recorded in
