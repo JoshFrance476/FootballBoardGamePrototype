@@ -1,0 +1,20 @@
+namespace FootballGame.Core;
+
+/// <summary>Changing settings from the menus.</summary>
+public static class SettingsEditing
+{
+    /// <summary>The settings the menus can edit. Only these are saved, and stored with replays.</summary>
+    public static readonly IReadOnlyList<string> Editable =
+    [
+        "TURNS_PER_TEAM", "CONTROLLERS", "TEAM_SHIRTS", "ACTIONS_PER_TURN", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
+        "AI_MOVE_DELAY", "BOARD_COLS", "BOARD_ROWS", "KEEPER_BOX_RADIUS", "TACKLE_CHANCE",
+        "START_POSSESSION_ACTIONS", "TACKLE_POSSESSION_ACTIONS", "RECEIVE_POSSESSION_ACTIONS",
+        "INTERCEPT_CHANCE", "LOFTED_MISS_CHANCE", "ACTION_SLOTS", "ACTION_PRESETS",
+        "SHIFTED_ROWS",
+        "KEEPER_SAVE_CHANCE", "SHOT_CHANCE", "ACTIONS", "BASE_ACTIONS", "KEEPER_BASE_ACTIONS",
+        "INITIAL_SETUP", "INITIAL_BALL",
+        "DARK_MODE", "FULLSCREEN", "SHOW_GRID",
+        "RANKING_TEAMS", "RANKING_TOP_RATING", "RANKING_POINTS_PER_PLACE", "RANKING_WIN_SHARE",
+        "RANKING_MIN_WIN", "RANKING_DRAW_SHARE", "RANKING_LOSS_MAX", "RANKING_LOSS_HALF_GAP",
+    ];
+}

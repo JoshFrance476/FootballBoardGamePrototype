@@ -38,7 +38,6 @@ public sealed class PlayerSetup
 
 /// <summary>The pictures a player is drawn with, by name. Missing parts are picked
 /// at random.</summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class PlayerLook
 {
     public string? Base { get; set; }

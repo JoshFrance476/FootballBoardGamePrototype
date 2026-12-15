@@ -83,6 +83,22 @@ public sealed partial class Game
         LastActions = new(other.LastActions);
     }
 
+    /// <summary>The position at a frame of a replay, to look at. It can't be played on.</summary>
+    internal static Game AtReplayFrame(Board board, ReplayFrame frame, int? turnLimit) => new(board, frame, turnLimit);
+
+    private Game(Board board, ReplayFrame frame, int? turnLimit)
+    {
+        Board = board;
+        Roll = () => throw new InvalidOperationException("A replay can't be played on");
+        Score = frame.State.Score;
+        Message = frame.Message ?? "";
+        TurnNumber = frame.State.Turn;
+        TurnLimit = turnLimit;
+        Over = frame.State.Over;
+        ActiveTeam = frame.State.Team;
+        ActionsRemaining = frame.State.Actions;
+    }
+
     /// <summary>An independent copy for the AI to experiment on. The selection and the message
     /// aren't copied. roll replaces the random number source if given.</summary>
     public Game Clone(Func<double>? roll = null) => new(this, roll);
@@ -107,6 +123,24 @@ public sealed partial class Game
         CheckNewCarrier(Settings.StartPossessionActions);
     }
 
+    // --- Recording ---
+
+    /// <summary>A frame for every move since recording started, or null if it hasn't. Copies made with
+    /// Clone don't record, so the AI's planning isn't recorded.</summary>
+    internal List<ReplayFrame>? Frames { get; private set; }
+
+    /// <summary>Keep a frame for every move from here on, to rewind the match and save a replay. Call it
+    /// at kick-off.</summary>
+    public void StartRecording() => Frames = [new() { Message = "Kick-off", State = Replay.StateOf(this) }];
+
+    private void Record(Move move, Team team) => Frames?.Add(new()
+    {
+        Move = new(move.Action, move.From, move.Target),
+        By = team,
+        Message = Message,
+        State = Replay.StateOf(this),
+    });
+
     // --- Trying moves and taking them back ---
 
     /// <summary>Everything Perform can change.</summary>
@@ -121,6 +155,7 @@ public sealed partial class Game
         public required Hex[] HadBall, Stepped;
         public required KeyValuePair<Hex, string>[] LastActions;
         public required List<(Tile Tile, Player Player, int Facing)> Players;
+        public required int? Frames;
     }
 
     /// <summary>Save everything Perform can change, so a trial move can be undone with Restore.
@@ -144,6 +179,7 @@ public sealed partial class Game
             Stepped = [.. Stepped],
             LastActions = [.. LastActions],
             Players = players,
+            Frames = Frames?.Count,
         };
     }
 
@@ -168,6 +204,8 @@ public sealed partial class Game
         HadBall = [.. snapshot.HadBall];
         Stepped = [.. snapshot.Stepped];
         LastActions = new(snapshot.LastActions);
+        if (snapshot.Frames is { } count)
+            Frames?.RemoveRange(count, Frames.Count - count);       // moves taken back leave no frames
         ClearSelection();
     }
 
@@ -241,10 +279,12 @@ public sealed partial class Game
             EndTurn();
             return null;
         }
+        var team = ActiveTeam;
         var from = Board[move.From!.Value];
         var result = move.Action == Move.Step ? Step(from, move.Target!.Value) : Act(from, move.Action, move.Target!.Value);
         if (result.GoalFor == null)     // after a goal, the next turn has already started
             CheckNewCarrier(Settings.ReceivePossessionActions);
+        Record(move, team);
         return result;
     }
 
@@ -340,7 +380,9 @@ public sealed partial class Game
     /// <summary>Hand over to the other team.</summary>
     public void EndTurn()
     {
-        StartTurn(ActiveTeam.Other());
+        var team = ActiveTeam;
+        StartTurn(team.Other());
         Message = "";
+        Record(Move.EndTurn, team);
     }
 }

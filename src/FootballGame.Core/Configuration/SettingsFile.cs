@@ -22,6 +22,7 @@ public static class SettingsFile
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,   // only the keys that were there
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,   // a misspelt key is a mistake
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters =
         {

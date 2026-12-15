@@ -24,7 +24,6 @@ public static class Facing
 }
 
 /// <summary>One value for each team: "home" and "away" in JSON.</summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class PerTeam<T>
 {
     public required T Home { get; set; }

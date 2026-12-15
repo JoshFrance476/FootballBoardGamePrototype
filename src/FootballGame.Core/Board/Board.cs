@@ -45,6 +45,12 @@ public sealed class Board
         Reset();
     }
 
+    /// <summary>An empty pitch made of these tiles, to show a replay on.</summary>
+    internal Board(Settings settings, IEnumerable<Hex> tiles, Goals goals) : this(settings, tiles.Select(coord => new Tile(coord)))
+    {
+        Goals = goals;
+    }
+
     private Board(Settings settings, IEnumerable<Tile> tiles)
     {
         Settings = settings;

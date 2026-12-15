@@ -7,6 +7,9 @@ internal static class ReferenceData
 
     public static string SettingsPath => Path.Combine(Folder, "settings.json");
 
+    /// <summary>The Python game itself.</summary>
+    public static string PythonPath => Path.Combine(Folder, "..", "python");
+
     public static string ParityPath(string name) => Path.Combine(Folder, "parity", name + ".json");
 
     /// <summary>Results recorded from the Python game for these tests, where the export has none.</summary>

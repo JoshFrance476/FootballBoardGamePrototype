@@ -21,6 +21,15 @@ public sealed partial class Settings
     /// forgotten.</summary>
     public void Changed() => Facts = null;
 
+    /// <summary>A copy whose settings can be replaced without changing these. Lists and groups are
+    /// shared until they're replaced.</summary>
+    internal Settings Copy()
+    {
+        var copy = (Settings)MemberwiseClone();
+        copy.Facts = null;
+        return copy;
+    }
+
     // --- The pitch ---
 
     /// <summary>Keep both odd, so there's a middle row for the goals and a centre spot.</summary>

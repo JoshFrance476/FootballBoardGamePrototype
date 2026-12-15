@@ -1,0 +1,124 @@
+namespace FootballGame.Core;
+
+/// <summary>Describing a replay, and rebuilding its positions.</summary>
+public sealed partial class Replay
+{
+    // --- The whole match ---
+
+    public string TeamName(Team team) => Teams[team] ?? $"{(int)team}";
+
+    public Score FinalScore => Frames[^1].State.Score;
+
+    /// <summary>When it was saved, like "2026-12-13 21:57".</summary>
+    public string When
+    {
+        get
+        {
+            string text = (Saved ?? "").Replace('T', ' ');
+            return text.Length > 16 ? text[..16] : text;
+        }
+    }
+
+    /// <summary>For example "Home: human, Away: AI (ranked vs Team 37)".</summary>
+    public string WhoPlayed
+    {
+        get
+        {
+            string Who(Team team) => $"{TeamName(team)}: {(Controllers?[team] ?? "?") switch { "ai" => "AI", var kind => kind }}";
+            string text = $"{Who(Home)}, {Who(Away)}";
+            return string.IsNullOrEmpty(Ranked) ? text : $"{text} (ranked vs {Ranked})";
+        }
+    }
+
+    /// <summary>The title (or the date) and the result.</summary>
+    public string Headline
+    {
+        get
+        {
+            string title = string.IsNullOrEmpty(Title) ? When : Title;
+            return $"{title}   {TeamName(Home)} {FinalScore[Home]} - {FinalScore[Away]} {TeamName(Away)}";
+        }
+    }
+
+    // --- A moment in it ---
+
+    /// <summary>The turn shown at a frame (1 is the first turn).</summary>
+    public int TurnAt(int index) => Frames[index].State.Turn;
+
+    /// <summary>The frames where each turn starts (after the previous End turn).</summary>
+    public List<int> TurnStarts()
+    {
+        List<int> starts = [0];
+        for (int i = 1; i < Frames.Count; i++)
+            if (Frames[i].Move is { IsEndTurn: true })
+                starts.Add(i);
+        return starts;
+    }
+
+    /// <summary>What the move into this frame was, for the status line.</summary>
+    public string DescribeMove(int index)
+    {
+        var frame = Frames[index];
+        if (frame.Move is not { } move)
+            return string.IsNullOrEmpty(frame.Message) ? "Kick-off" : frame.Message;
+        string who = frame.By is { } team ? TeamName(team) : "None";
+        if (MoverNumber(index) is { } number)
+            who += $" #{number}";
+        string text = $"{who}: {move.Action}";
+        return string.IsNullOrEmpty(frame.Message) ? text : $"{text} - {frame.Message}";
+    }
+
+    /// <summary>The shirt number of the player who made the move into this frame, if known.</summary>
+    public int? MoverNumber(int index)
+    {
+        if (index == 0 || Frames[index].Move?.From is not { } from)
+            return null;
+        foreach (var player in Frames[index - 1].State.Players)
+            if (player.At == from)
+                return player.Number;
+        return null;
+    }
+
+    /// <summary>For example "Turn 4, move 2 of 6" or "Turn 4, start".</summary>
+    public string PositionText(int index)
+    {
+        var starts = TurnStarts();
+        int start = starts.Last(at => at <= index);
+        int end = starts.Where(at => at > index).DefaultIfEmpty(Frames.Count).First();
+        return index == start ? $"Turn {TurnAt(index)}, start" : $"Turn {TurnAt(index)}, move {index - start} of {end - start - 1}";
+    }
+
+    // --- Rebuilding positions ---
+
+    /// <summary>A game showing the position at a frame, for drawing. It has its own settings: these ones,
+    /// but with the replay's pitch size, row shift, box size and team names, so a replay from a
+    /// different pitch still draws right.</summary>
+    public Game GameAt(int index, Settings settings)
+    {
+        var shown = settings.Copy();
+        shown.BoardCols = Pitch.Cols;
+        shown.BoardRows = Pitch.Rows;
+        shown.ShiftedRows = Pitch.ShiftedRows;
+        shown.KeeperBoxRadius = Pitch.BoxRadius;
+        shown.TeamNames = new()
+        {
+            Home = Teams.Home ?? settings.TeamNames.Home,
+            Away = Teams.Away ?? settings.TeamNames.Away,
+        };
+
+        var frame = Frames[index];
+        var board = new Board(shown, Pitch.Tiles, Pitch.Goals) { Ball = frame.State.Ball };
+        foreach (var player in frame.State.Players)
+            board[player.At].Player = new Player
+            {
+                Team = player.Team,
+                Actions = [],
+                Facing = player.Facing,
+                Role = player.Role,
+                Number = player.Number,
+                Look = Kits?.Looks.LastOrDefault(look => look.Team == player.Team && look.Number == player.Number).Look,
+                Shirt = Kits?.Shirts?[player.Team],
+            };
+        return Game.AtReplayFrame(board, frame, Pitch.TurnLimit);
+    }
+}
