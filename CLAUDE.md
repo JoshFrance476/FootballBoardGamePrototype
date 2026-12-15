@@ -345,8 +345,15 @@ Add quirks here as the port finds them:
   `AI_PLAN_SECONDS` is up, the plan being checked is scored without the
   opponent's replies, so it can look better than it is and be chosen. It would
   be fairer to drop a plan that wasn't checked fully.
+- **Enter in a note box when the text hasn't changed** (`TextBox.Commit`, `NoteScreen`):
+  nothing happens, and the box stays open. Players would expect it to close.
 
 ## Fonts
+
+Text is drawn by FontStashSharp, but the letters come from FreeType and their
+spacing from HarfBuzz (`Text/FontFile.cs`), the libraries pygame uses. That's
+what makes text match the Python game's to the pixel, so whole screens can be
+compared with Python's pictures (`RunningApp.AssertLooksLike` in the tests).
 
 The Python game uses `FONT_NAME = "bahnschrift"`, a Windows font. Use it for
 development on Windows. It can't be shipped with the game, so ask Josh which

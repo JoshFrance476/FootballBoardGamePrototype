@@ -6,6 +6,7 @@ namespace FootballGame.Tests;
 
 /// <summary>How the AI plays. Its searches run against the clock (and the tree search uses random
 /// numbers), so these check that it plays sensibly, not which exact moves it makes.</summary>
+[Collection("needs the whole processor")]
 public class AiPlayTests
 {
     private static Settings NewSettings() => SettingsFile.Load(ReferenceData.SettingsPath);
@@ -265,3 +266,7 @@ public class AiPlayTests
         ai.Stop();
     }
 }
+
+/// <summary>The AI plays worse when other tests are using the processor, so these run on their own.</summary>
+[CollectionDefinition("needs the whole processor", DisableParallelization = true)]
+public sealed class WholeProcessor;

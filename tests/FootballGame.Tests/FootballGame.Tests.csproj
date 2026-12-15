@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\FootballGame.Core\FootballGame.Core.csproj" />
+    <ProjectReference Include="..\..\src\FootballGame\FootballGame.csproj" />
   </ItemGroup>
 
 </Project>

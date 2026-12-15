@@ -38,6 +38,11 @@ public static class SettingsFile
     internal static bool IsColour(string name) =>
         Properties.TryGetValue(name, out var property) && property.PropertyType == typeof(Colour);
 
+    /// <summary>A colour setting by its name in the file, like "BUTTON_COLOUR".</summary>
+    public static Colour GetColour(Settings settings, string name) => (Colour)Properties[name].GetValue(settings)!;
+
+    public static void SetColour(Settings settings, string name, Colour value) => Properties[name].SetValue(settings, value);
+
     // --- Reading ---
 
     /// <summary>Read a settings file. Throws SettingsException, saying what's wrong, if it
