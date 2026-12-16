@@ -111,11 +111,12 @@ What they check:
   beats random play, finds the obvious move in clear positions, and can be stopped.
 - **The app**, in a hidden window (`RunningApp`): input, widgets, fonts, timestamps,
   and the AI stopping while the match is paused.
-- **Animations** (`MatchAnimationTests`): the ball and players moving, which moves animate, and the Polish panel.
+- **Animations** (`MatchAnimationTests`): passes, lobs, shots and players moving, which moves animate, and the Polish panel.
 - **The tilted pitch** (`TiltTests`): its picture, what stands on it and clicks agree, and when it's flat.
 - **The goals and corner posts** (`GoalTests`): where they stand, the goalkeeper between their halves, and which pitches have them.
 - **Action points** (`ActionPointTests`): costs, starting points, gains, free repositions, and the AI keeping to them.
 - **Tackle actions** (`TackleActionTests`): when they can be used, their chances, and the AI using them.
+- **Missed shots** (`MissedShotTests`): the goalkeeper going back for the ball, and who they swap with.
 - **Ranking:** rounding, and when the ladder needs a reset.
 
 **The rules, the AI's evaluation and how the screens look have no tests of their
@@ -177,6 +178,11 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
 - **A tackle action** (`"tackle": true`) works the same, with the better chances in `TACKLE_ACTION_CHANCE`. It can only be
   used where it would tackle the carrier, and it has its own tag instead of "move".
 - The tests' settings keep the older, higher `TACKLE_CHANCE`.
+
+## Missed shots
+
+Josh's decision: after a miss, the goalkeeper goes straight back to the goal tile from anywhere and has the ball. If someone
+else is on that tile, the two swap places. With no goalkeeper, the ball is loose there.
 
 ## Saved files
 
@@ -241,9 +247,12 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
   works out where things stand on the tilted pitch, for these and the goals.
 - **Draw order on the pitch:** the pitch picture, shaded tiles, tile
   highlights (selected tile last), destination previews then the hovered
-  route's washes and threats, players, the goals' halves and corner posts (furthest up the screen first), the ball (a carried ball
-  at the shirt's `carry` offset, or (14, 18), mirrored when facing left), ball
+  route's washes and threats, players, the ball, the goals' halves and corner posts (furthest up the screen first), ball
   previews, UI. Tile highlights go *under* the players.
+- **The ball's place in that order** (Josh's decision) is its y compared with the middle of each player's tile: behind
+  players further down, in front of the rest. In the air it's the y of the ground under it. A carried ball is in front of
+  its player, at the shirt's `carry` offset, or (14, 18), mirrored when facing left. A scored ball is behind the net, and a
+  missed one goes over the bar in front of it.
 - Shirt numbers and facing triangles are only drawn in coloured-hex mode.
 
 ## Screen effects (an experiment)
@@ -296,9 +305,18 @@ other settings the menus edit, but replays don't store them.
   They're worked out from the match's frames, so they work the same in a match, looking back and replays.
 - `MatchAnimation` works out where everything is, and `PitchPainter` draws it there (`InMotion`).
 - **The ball** goes straight from the middle of one tile to the middle of another when an action
-  sends it somewhere without the player (`Replay.PassInto`), and slows down evenly to a stop. Shots, and going back
-  a move, don't animate. `BALL_PASS_SPEED` is its average speed in tiles a second. `BALL_PASS_SPIN` is turns for each
+  sends it somewhere without the player (`Replay.PassInto`), and slows down evenly to a stop. Going back
+  a move doesn't animate. `BALL_PASS_SPEED` is its average speed in tiles a second. `BALL_PASS_SPIN` is turns for each
   tile, rounded to whole turns for the pass so it arrives the right way up.
+- **Lobs** are any action marked `"lofted"` that kicks the ball. They go at a steady `BALL_LOB_SPEED`, in an arc that's
+  `BALL_LOB_HEIGHT` of the art's pixels high for each tile.
+- **Shots** (`Replay.ShotInto`) move like passes at `BALL_SHOT_SPEED`, rising to `BALL_SHOT_HEIGHT`. Josh's decisions:
+  - A save ends above the goalkeeper's tile, then the ball's in their hands. A miss goes 10 over the bar and off
+    the pitch, behind the space beside it (`DrawGoingOff`). Then after `BALL_SHOT_MISS_DELAY` seconds the goalkeeper's on the goal's tile with it. They don't slide there. Replays only store how a shot went in its message.
+  - A goal goes into the back of the net and drops to the ground, as fast as it really would for the goal's size. The match is back at kick-off at once, but the position before it is shown
+    (`InMotion.Frame`) until the ball's been on the ground for `BALL_SHOT_DELAY` seconds, or the next move is made. A click
+    only skips to kick-off.
+- **A ball in the air** is drawn up the screen from the ground under it (`Standing.Lift`), so its shadow falls further away.
 - **Players** slide in a straight line at one speed (`PLAYER_MOVE_SPEED`, tiles a second), and so does anyone they
   shove (`Replay.PlayersMovedInto`). A ball they carry goes with them. One they pick up or win stays where it was
   until they get there. If they lose it on the way, it goes to the tackler at once. After a goal nobody slides.

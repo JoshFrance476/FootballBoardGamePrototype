@@ -18,6 +18,9 @@ public sealed class MatchAnimationTests(RunningApp running)
     {
         var settings = SettingsFile.Load(TestData.SettingsPath);
         (settings.BallPassAnimation, settings.BallPassSpeed, settings.BallPassSpin) = (true, Speed, 0.5);
+        (settings.BallLobAnimation, settings.BallLobSpeed, settings.BallLobHeight) = (true, Speed, 10);
+        (settings.BallShotAnimation, settings.BallShotSpeed, settings.BallShotHeight, settings.BallShotDelay) = (true, Speed, 12, 1);
+        settings.BallShotMissDelay = 0.5;
         (settings.PlayerMoveAnimation, settings.PlayerMoveSpeed) = (true, Speed);
         settings.InterceptChance = 0;       // so a pass always gets there
         return settings;
@@ -165,6 +168,240 @@ public sealed class MatchAnimationTests(RunningApp running)
         game.EndTurn();                             // and nothing waits for it
         Moving(animation.Show(record, 2).Ball);
     }
+
+    // --- Lobs and shots ---
+
+    /// <summary>Every place the ball is on its way, until it's on the board again.</summary>
+    private static List<PitchPainter.BallOnItsWay> Flight(MatchAnimation animation, Replay record)
+    {
+        var flight = new List<PitchPainter.BallOnItsWay>();
+        while (flight.Count < 1000 && animation.Show(record, 1).Ball.Moving is { } ball)
+        {
+            flight.Add(ball);
+            Clock.Skipped += 0.02;
+        }
+        return flight;
+    }
+
+    [Fact]
+    public void ALobGoesUpAndComesDownAtASteadySpeed()
+    {
+        var settings = MakeSettings();
+        settings.LoftedMissChance = 0;
+        var (_, record, from, to) = After(settings, "lob");
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        var flight = Flight(animation, record);
+        Assert.Equal((from, to), (flight[0].From, flight[0].To));
+        Assert.InRange(flight[0].Height, 0, 3);
+        Assert.InRange(flight[^1].Height, 0, 3);
+        var highest = flight.MaxBy(ball => ball.Height);
+        Assert.InRange(highest.Share, 0.4, 0.6);
+        var (a, b) = (HexMath.ToPixel(from, 1), HexMath.ToPixel(to, 1));
+        double tiles = Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2)) / Math.Sqrt(3);
+        Assert.Equal(10 * tiles, highest.Height, 0.5);
+        double first = flight[flight.Count / 4].Share - flight[0].Share, later = flight[flight.Count / 4 * 3].Share - flight[flight.Count / 4 * 2].Share;
+        Assert.InRange(later / first, 0.7, 1.4);
+    }
+
+    [Fact]
+    public void PassesStayOnTheGround()
+    {
+        var settings = MakeSettings();
+        var (_, record, _, _) = After(settings, "pass");
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        Assert.All(Flight(animation, record), ball => Assert.Equal(0, ball.Height));
+    }
+
+    /// <summary>A home player two tiles from the goal shoots, with the away goalkeeper on the goal's tile.</summary>
+    /// <param name="rolls">For being on target, then for the save.</param>
+    private static (Game Game, Replay Record, Hex From, Hex Goal) AfterShot(Settings settings, params double[] rolls)
+    {
+        var board = new Board(settings);
+        var goal = board.GoalAttackedBy(Team.Home);
+        var from = goal + new Hex(-2, 0);
+        foreach (var tile in board.Tiles)
+            tile.Player = null;
+        board[from].Player = new() { Team = Team.Home, Role = "outfield", Facing = Facing.Right, Actions = ["shoot"] };
+        board[goal].Player = new() { Team = Team.Away, Role = "goalkeeper", Facing = Facing.Left, Actions = [] };
+        board.Ball = from;
+        var left = new Queue<double>(rolls);
+        var game = new Game(board, () => left.Count > 0 ? left.Dequeue() : 0.999);
+        game.StartRecording();
+        var record = Replay.OfLiveMatch(game);
+        game.Perform(game.LegalMoves().First(move => move.Action == "shoot"));
+        return (game, record, from, goal);
+    }
+
+    [Theory]
+    [InlineData(ShotEnd.Missed, 0.999)]
+    [InlineData(ShotEnd.Saved, 0.0, 0.0)]
+    [InlineData(ShotEnd.Goal, 0.0, 0.999)]
+    public void AShotIsFoundWithHowItWent(ShotEnd end, params double[] rolls)
+    {
+        var settings = MakeSettings();
+        var (_, record, from, goal) = AfterShot(settings, rolls);
+        Assert.Equal(new Shot(from, goal, end, AtLeft: false), record.ShotInto(1, settings));
+        Assert.Null(record.ShotInto(0, settings));
+        Assert.Null(record.PassInto(1, settings));
+    }
+
+    [Fact]
+    public void ASaveEndsAboveTheGoalkeepersTileThenInTheirHands()
+    {
+        var settings = MakeSettings();
+        var (_, record, _, _) = AfterShot(settings, 0, 0);
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        var flight = Flight(animation, record);
+        Assert.All(flight, ball => Assert.Equal(0, ball.Beyond));
+        Assert.InRange(flight[^1].Height, 11, 12);
+        Assert.Equal(PitchPainter.BallAt.Board, animation.Show(record, 1).Ball);
+    }
+
+    [Fact]
+    public void AMissClearsTheBar()
+    {
+        var settings = MakeSettings();
+        var (_, record, _, _) = AfterShot(settings, 0.999);
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        var flight = Flight(animation, record);
+        // The goal line is 0.23 of a tile past the middle of the goal's tile, which is two tiles away
+        var over = flight.Where(ball => ball.Share * (2 + ball.Beyond) >= 2.23).ToList();
+        Assert.NotEmpty(over);
+        Assert.All(over, ball => Assert.True(ball.Height >= settings.GoalHeight + 9.9));
+        // It's shown until it's right off the pitch, and is still moving then
+        Assert.InRange(flight[^1].Share * (2 + flight[^1].Beyond), 2.6, 2.73);
+        Assert.True(flight[^1].Share - flight[^2].Share > 0.005);
+        Assert.Equal(1, animation.Show(record, 1).Frame);
+        // Then it's out of sight for a while
+        Assert.Equal(PitchPainter.BallAt.Nowhere, animation.Show(record, 1).Ball);
+        Clock.Skipped += 0.3;
+        Assert.Equal(PitchPainter.BallAt.Nowhere, animation.Show(record, 1).Ball);
+        Clock.Skipped += 0.2;
+        Assert.Equal(PitchPainter.BallAt.Board, animation.Show(record, 1).Ball);
+    }
+
+    [Fact]
+    public void TheNextMoveDoesntWaitForAMissedBall()
+    {
+        var settings = MakeSettings();
+        var (game, record, _, goal) = AfterShot(settings, 0.999);
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        animation.Show(record, 1);
+        Clock.Skipped += 0.6;
+        Assert.Equal(PitchPainter.BallAt.Nowhere, animation.Show(record, 1).Ball);
+        // The goalkeeper has it, and sets off with it
+        game.EndTurn();
+        animation.Show(record, 2);
+        game.Perform(game.LegalMoves().First(move => move.From == goal && move.Action == Move.Step));
+        Assert.Equal(PitchPainter.BallAt.Board, animation.Show(record, 3).Ball);
+    }
+
+    [Fact]
+    public void AGoalDropsInTheNetAndWaitsBeforeKickOff()
+    {
+        var settings = MakeSettings();
+        var (_, record, from, goal) = AfterShot(settings, 0, 0.999);
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        var shown = animation.Show(record, 1);
+        Assert.Equal(0, shown.Frame);       // still where everyone was
+        Assert.True(animation.ShowingGoal);
+        Clock.Skipped += 0.61;              // a bit over two tiles at 4 a second, so it's just in the net
+        shown = animation.Show(record, 1);
+        var ball = Moving(shown.Ball);
+        Assert.Equal((from, goal, 1.0), (ball.From, ball.To, ball.Share));
+        Assert.InRange(ball.Height, 11, 12);
+        Assert.True(ball.Beyond > 0.23);    // over the line
+        // It falls faster and faster
+        Clock.Skipped += 0.2;
+        double first = ball.Height - Moving(animation.Show(record, 1).Ball).Height;
+        Clock.Skipped += 0.2;
+        double both = ball.Height - Moving(animation.Show(record, 1).Ball).Height;
+        Assert.InRange(first, 0.5, 5);
+        Assert.True(both > 2.5 * first);
+        // The delay is from when it's on the ground
+        Clock.Skipped += 0.2;
+        Assert.Equal(0, Moving(animation.Show(record, 1).Ball).Height);
+        Clock.Skipped += 0.8;
+        Assert.Equal(0, animation.Show(record, 1).Frame);
+        Clock.Skipped += 0.2;
+        shown = animation.Show(record, 1);
+        Assert.Equal((1, PitchPainter.BallAt.Board), (shown.Frame, shown.Ball));
+        Assert.False(animation.ShowingGoal);
+    }
+
+    [Fact]
+    public void TheMatchMovingOnEndsAGoal()
+    {
+        var settings = MakeSettings();
+        var (game, record, _, _) = AfterShot(settings, 0, 0.999);
+        var animation = new MatchAnimation(settings);
+        animation.Show(record, 0);
+        animation.Show(record, 1);
+        game.EndTurn();
+        Assert.Equal(2, animation.Show(record, 2).Frame);
+        Assert.False(animation.ShowingGoal);
+    }
+
+    [Fact]
+    public void TurnedOffLobsAndShotsJump()
+    {
+        var settings = MakeSettings();
+        settings.BallLobAnimation = settings.BallShotAnimation = false;
+        foreach (var record in new[] { After(settings, "lob").Record, AfterShot(settings, 0, 0.999).Record })
+        {
+            var animation = new MatchAnimation(settings);
+            animation.Show(record, 0);
+            var shown = animation.Show(record, 1);
+            Assert.Equal((1, PitchPainter.BallAt.Board), (shown.Frame, shown.Ball));
+        }
+    }
+
+    /// <summary>A click while a goal's on show is for skipping it, and nothing else.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AClickSkipsToKickOff(bool art) => running.With(app =>
+    {
+        var screen = new GameScreen(app);
+        app.Push(screen);
+        var goal = screen.Game.Board.GoalAttackedBy(Team.Home);
+        var shooter = goal + new Hex(-1, 0);
+        screen.Game.Board[shooter].Player = new() { Team = Team.Home, Role = "outfield", Facing = Facing.Right, Actions = ["shoot"] };
+        screen.Game.Board.Ball = shooter;
+        Picture(app);
+        screen.Game.Perform(screen.Game.LegalMoves().First(move => move.Action == "shoot"));
+        Assert.Equal(1, screen.Game.Score[Team.Home]);
+        Picture(app);
+        Clock.Skipped += 0.5;
+        var inTheNet = Picture(app);
+        // Somewhere one of the away team, whose turn it is now, could be selected
+        var theirs = screen.Game.Board.Tiles.First(tile => tile.Player is { Team: Team.Away });
+        var layout = screen.Match().Pitch.Layout;
+        var at = layout.OnScreen(layout.CentrePixel(theirs.Coord));
+        void Click()
+        {
+            app.Dispatch(new(InputKind.MouseDown, at, Button: 1));
+            app.Dispatch(new(InputKind.MouseUp, at, Button: 1));
+        }
+        Click();
+        Assert.Null(screen.Game.Selected);
+        Assert.NotEqual(inTheNet, Picture(app));
+        Click();
+        Assert.Equal(theirs, screen.Game.Selected);
+    }, settings =>
+    {
+        settings.UseSprites = art;
+        settings.BallShotDelay = 30;
+        settings.ShotChance = new() { [1] = 1 };
+        settings.KeeperSaveChance = new() { [0] = 0 };
+        settings.Controllers = new() { Home = "human", Away = "human" };
+    }, new(1920, 1009));
 
     // --- Players ---
 
@@ -335,7 +572,7 @@ public sealed class MatchAnimationTests(RunningApp running)
     private static void ChangeSpeed(App app)
     {
         double speed = app.Settings.BallPassSpeed;
-        var middle = InPanel(app, 22 + 30 + 70 + 53, 22 + 22 + 14 + 22 + 4 + 11);
+        var middle = InPanel(app, 22 + 30 + 70 + 53, 22 + 19 + 14 + 19 + 4 + 9);
         app.Dispatch(new(InputKind.MouseDown, middle, Button: 1));
         app.Dispatch(new(InputKind.MouseUp, middle, Button: 1));
         Assert.NotEqual(speed, app.Settings.BallPassSpeed);

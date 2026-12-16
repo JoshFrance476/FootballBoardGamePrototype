@@ -116,10 +116,16 @@ public static class SettingsValidation
                                               ("MATCH_UI_MIN_SCALE", settings.MatchUiMinScale) })
             if (scale is not (>= 0.5 and <= 4))
                 throw Wrong($"{name} must be a number from 0.5 to 4");
-        if (settings.BallPassSpeed is not (> 0 and <= 1000))
-            throw Wrong("BALL_PASS_SPEED must be a number above 0, up to 1000");
-        if (settings.PlayerMoveSpeed is not (> 0 and <= 1000))
-            throw Wrong("PLAYER_MOVE_SPEED must be a number above 0, up to 1000");
+        foreach (var (name, speed) in new[] { ("BALL_PASS_SPEED", settings.BallPassSpeed), ("BALL_LOB_SPEED", settings.BallLobSpeed),
+                                              ("BALL_SHOT_SPEED", settings.BallShotSpeed), ("PLAYER_MOVE_SPEED", settings.PlayerMoveSpeed) })
+            if (speed is not (> 0 and <= 1000))
+                throw Wrong($"{name} must be a number above 0, up to 1000");
+        foreach (var (name, height) in new[] { ("BALL_LOB_HEIGHT", settings.BallLobHeight), ("BALL_SHOT_HEIGHT", settings.BallShotHeight) })
+            if (height is not (>= 0 and <= 200))
+                throw Wrong($"{name} must be a number from 0 to 200");
+        foreach (var (name, delay) in new[] { ("BALL_SHOT_DELAY", settings.BallShotDelay), ("BALL_SHOT_MISS_DELAY", settings.BallShotMissDelay) })
+            if (delay is not (>= 0 and <= 60))
+                throw Wrong($"{name} must be a number of seconds from 0 to 60");
         if (settings.BallPassSpin is not (>= 0 and <= 100))
             throw Wrong("BALL_PASS_SPIN must be a number from 0 to 100");
         foreach (var (name, size) in new[] { ("GOAL_HEIGHT", settings.GoalHeight), ("GOAL_WIDTH", settings.GoalWidth),

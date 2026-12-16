@@ -62,6 +62,9 @@ public sealed record Result
     public string Message { get; init; } = "";
     /// <summary>The team that scored, if a goal went in.</summary>
     public Team? GoalFor { get; init; }
+    /// <summary>The tile the goalkeeper left to get the ball on their goal tile, after a miss. Anyone who was on the
+    /// goal tile is here now. Null = they didn't.</summary>
+    public Hex? KeeperLeft { get; init; }
     /// <summary>The player won the ball by moving across the carrier.</summary>
     public bool TackleWon { get; init; }
     /// <summary>An opponent they went past, or an interception, took the ball.</summary>

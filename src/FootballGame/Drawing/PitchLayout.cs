@@ -99,11 +99,24 @@ public sealed class PitchLayout
         return new((int)Math.Round(x), (int)Math.Round(y));
     }
 
+    /// <summary>Where the left or right edge of the pitch is on a row of the screen, in pixels: slanted if it's bent.</summary>
+    public int EdgeAt(int y, bool left)
+    {
+        int edge = left ? Area.Left : Area.Right;
+        if (Bend is not { } bend)
+            return edge;
+        return (int)Math.Round(bend.ToScreen(edge, bend.ToGround(edge, y, Area).Y, Area).X);
+    }
+
     /// <summary>How far corner posts and goals stick up past the top of the pitch, in pixels, once they've been drawn.</summary>
     public int Overhang { get; set; }
 
     /// <summary>From the centre of a tile to its corners, in layout units.</summary>
     public double HexSize { get; }
+
+    /// <summary>How far up the screen something is drawn if it's this high above the ground, in layout units.</summary>
+    /// <param name="height">In the art's pixels, with or without the art.</param>
+    public double Lift(double height) => height * HexSize / ArtHexSize;
 
     /// <summary>The size of a marker from the settings, in layout units: as big or small as the tiles.</summary>
     public double Marker(double size)

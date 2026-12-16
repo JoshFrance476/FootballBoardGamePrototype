@@ -102,6 +102,47 @@ public sealed partial class Replay
         return Frames[index - 1].State.Ball == from && to != from ? (from, to) : null;
     }
 
+    /// <summary>Whether the move into this frame was an action that lofts the ball.</summary>
+    public bool IsLofted(int index, Settings settings) =>
+        Frames[index].Move is { } move && settings.Actions.GetValueOrDefault(move.Action)?.Lofted == true;
+
+    /// <summary>The shot, if the move into this frame was one. Null for anything else, and if the ball was lost before
+    /// the player could shoot.</summary>
+    public Shot? ShotInto(int index, Settings settings)
+    {
+        if (index == 0 || Frames[index] is not { Move: { } move, By: { } team } frame
+            || settings.Actions.GetValueOrDefault(move.Action)?.Shoot != true)
+            return null;
+        var before = Frames[index - 1].State;
+        bool atLeft = settings.AttackingGoal[team] == "left";
+        var goal = atLeft ? Pitch.Goals.Left : Pitch.Goals.Right;
+        if (frame.State.Score != before.Score)
+            return new(before.Ball, goal, ShotEnd.Goal, atLeft);       // the ball's back at kick-off by now
+        // The goalkeeper can be on the goal's tile, so where the ball ended up isn't enough to tell these apart
+        if (frame.Message?.Contains(ActionDice.ShotSaved) == true)
+            return new(before.Ball, frame.State.Ball, ShotEnd.Saved, atLeft);
+        if (frame.Message?.Contains(ActionDice.ShotMissed) == true)
+            return new(before.Ball, goal, ShotEnd.Missed, atLeft);
+        return null;
+    }
+
+    /// <summary>The goalkeeper going back to the goal tile to get the ball, if the move into this frame was a missed
+    /// shot, and whoever they swapped places with. Empty if they were already there.</summary>
+    public List<(Hex From, Hex To)> KeeperReturnInto(int index, Settings settings)
+    {
+        if (ShotInto(index, settings) is not { End: ShotEnd.Missed, To: var goal })
+            return [];
+        var team = Frames[index].By!.Value.Other();
+        bool IsKeeper(ReplayPlayer player) => player.Team == team && player.Role == PlayerSetup.Goalkeeper;
+        var (before, after) = (Frames[index - 1].State.Players, Frames[index].State.Players);
+        if (!after.Any(player => IsKeeper(player) && player.At == goal))
+            return [];
+        var left = before.First(IsKeeper).At;
+        if (left == goal)
+            return [];
+        return before.Any(player => player.At == goal) ? [(left, goal), (goal, left)] : [(left, goal)];
+    }
+
     /// <summary>The players who changed tile in the move into this frame: whoever made it, and anyone they shoved. Not
     /// when a goal puts everyone back for kick-off.</summary>
     public List<(Hex From, Hex To)> PlayersMovedInto(int index)

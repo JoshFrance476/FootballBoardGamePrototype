@@ -6,7 +6,10 @@ public static partial class SettingsEditing
     /// <summary>What the Polish panel changes. They're only about how a match looks while it's played or watched, so
     /// replays don't store them.</summary>
     public static readonly IReadOnlyList<string> PolishSettings =
-        ["BALL_PASS_ANIMATION", "BALL_PASS_SPEED", "BALL_PASS_SPIN", "PLAYER_MOVE_ANIMATION", "PLAYER_MOVE_SPEED",
+        ["BALL_PASS_ANIMATION", "BALL_PASS_SPEED", "BALL_PASS_SPIN",
+         "BALL_LOB_ANIMATION", "BALL_LOB_SPEED", "BALL_LOB_HEIGHT",
+         "BALL_SHOT_ANIMATION", "BALL_SHOT_SPEED", "BALL_SHOT_HEIGHT", "BALL_SHOT_DELAY", "BALL_SHOT_MISS_DELAY",
+         "PLAYER_MOVE_ANIMATION", "PLAYER_MOVE_SPEED",
          "GOAL_HEIGHT", "GOAL_WIDTH", "GOAL_NET_TOP", "GOAL_THICKNESS",
          "CORNER_HEIGHT", "CORNER_THICKNESS", "CORNER_FLAG"];
 

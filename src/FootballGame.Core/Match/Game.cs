@@ -369,6 +369,9 @@ public sealed partial class Game
         var movedTo = result.Tile.Coord;
         PlayerMoved(tile.Coord, movedTo);
         LastActions[movedTo] = action;
+        // A teammate of the shooter who was on the goal tile swapped places with the goalkeeper
+        if (result.KeeperLeft is { } left && left != movedTo)
+            PlayerMoved(Board.GoalAttackedBy(ActiveTeam), left);
         Message = result.Message;
         // The tackler's first possession this turn. If the same action passes the ball on,
         // the receiver still earns one as usual.

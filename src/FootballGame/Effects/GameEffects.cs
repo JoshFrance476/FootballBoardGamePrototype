@@ -92,8 +92,9 @@ internal sealed class GameEffects : IDisposable
     private static SceneObject Object(Standing thing, int scale)
     {
         var (sprite, at) = (thing.Sprite, thing.At);
-        var corner = at - new Point(sprite.Pivot.X * scale, sprite.Pivot.Y * scale);
-        int foot = corner.Y + (sprite.Bottom - thing.FootRise) * scale;
+        var corner = thing.DrawnAt - new Point(sprite.Pivot.X * scale, sprite.Pivot.Y * scale);
+        // If it's in the air, this is still the ground below it, so its shadow falls further away
+        int foot = at.Y + (sprite.Bottom - sprite.Pivot.Y - thing.FootRise) * scale;
         return new(sprite.Texture, new(corner, new(sprite.Size.X * scale, sprite.Size.Y * scale)), new(at.X, foot));
     }
 

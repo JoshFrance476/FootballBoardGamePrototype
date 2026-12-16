@@ -32,7 +32,10 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         /// <param name="to">The tile it's going to.</param>
         /// <param name="share">How much of the way it's gone, from 0 to 1.</param>
         /// <param name="turns">How many times it's turned round so far, clockwise.</param>
-        public static BallAt Between(Hex from, Hex to, double share, double turns) => new(null, false, new(from, to, share, turns));
+        /// <param name="height">How high it is, in the art's pixels.</param>
+        /// <param name="beyond">How far past that tile it's really going, in tiles to the right: into a goal.</param>
+        public static BallAt Between(Hex from, Hex to, double share, double turns, double height = 0, double beyond = 0) =>
+            new(null, false, new(from, to, share, turns, height, beyond));
 
         public Hex? Find(Core.Board board) => FromBoard ? board.Ball : Coord;
     }
@@ -46,10 +49,12 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     /// <summary>What's drawn somewhere other than where the board has it, while it's moving.</summary>
     /// <param name="Ball">Where the ball is.</param>
     /// <param name="Players">Players on their way, by the tile the board has them on.</param>
-    public readonly record struct InMotion(BallAt Ball, IReadOnlyDictionary<Hex, OnTheWay> Players);
+    /// <param name="Frame">The match's frame to draw them on. While a goal goes in it's the one before, as everyone's
+    /// back at kick-off in the next.</param>
+    public readonly record struct InMotion(BallAt Ball, IReadOnlyDictionary<Hex, OnTheWay> Players, int Frame);
 
     /// <summary>A ball between two tiles: see BallAt.Between.</summary>
-    public readonly record struct BallOnItsWay(Hex From, Hex To, double Share, double Turns);
+    public readonly record struct BallOnItsWay(Hex From, Hex To, double Share, double Turns, double Height = 0, double Beyond = 0);
 
     public PitchLayout Layout => layout;
 
@@ -107,7 +112,28 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         if (ballAt.Find(board) is { } at)
             painter.Circle(settings.BallColour, WhereIs(at, sliding), Scaled(settings.BallRadius));
         else if (ballAt.Moving is { } moving)
-            painter.Circle(settings.BallColour, Along(moving.From, moving.To, moving.Share), Scaled(settings.BallRadius));
+        {
+            var ground = OnItsWay(moving);
+            void DrawMoving() =>
+                painter.Circle(settings.BallColour, ground with { Y = ground.Y - layout.Lift(moving.Height) }, Scaled(settings.BallRadius));
+            if (moving.Beyond == 0 || moving.Height < settings.GoalHeight)
+                DrawMoving();
+            else
+            {
+                // A shot that goes off the pitch goes out of sight at the edge of the goal's tile
+                int edge = painter.View.ToPixels(new Spot(Centre(moving.To).X + Math.Sign(moving.Beyond) * HexSize * Math.Sqrt(3) / 2, 0)).X;
+                using (painter.ClipPixels(moving.Beyond < 0 ? new(edge, 0, painter.Size.X - edge, painter.Size.Y) : new(0, 0, edge, painter.Size.Y)))
+                    DrawMoving();
+            }
+        }
+    }
+
+    /// <summary>The ground under a moving ball, in layout units.</summary>
+    private Spot OnItsWay(BallOnItsWay ball)
+    {
+        var at = Along(ball.From, ball.To, ball.Share);
+        double tile = Centre(ball.To + new Hex(1, 0)).X - Centre(ball.To).X;
+        return at with { X = at.X + ball.Beyond * tile * ball.Share };
     }
 
     /// <summary>Part of the way from one tile to another, in layout units.</summary>
@@ -179,46 +205,120 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         sprite.Draw(painter, pixel, scale, tint);
     }
 
-    /// <summary>With the art: the players, goals and corner posts, the furthest back first so nearer ones overlap them, then the ball.
+    /// <summary>With the art: the players, ball, goals and corner posts, the furthest back first so nearer ones overlap them.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
     public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null,
                             IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
     {
         if (!layout.UsesArt)
             return;
-        var standing = new List<Standing>();
+        // Each with how far down the screen it counts as being
+        var standing = new List<(Standing Thing, int Depth)>();
         // By where they are now, not their tiles, so someone on their way goes behind and in front of the right players
         foreach (var (tile, pixel) in board.Tiles.Where(tile => tile.Player != null && tile.Coord != hidden)
                                                  .Select(tile => (tile, PixelOf(tile.Coord, sliding)))
                                                  .OrderBy(each => each.Item2.Y).ThenBy(each => each.Item2.X))
         {
             var player = tile.Player!;
-            standing.Add(new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt),
-                             pixel, PlayerFootRise));
+            standing.Add((new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt), pixel, PlayerFootRise), pixel.Y));
         }
-        int players = standing.Count;
+
         var ballAt = ball ?? BallAt.Board;
+        var place = BallPlace.InOrder;
+        (Standing Thing, int Depth)? ballThing = null;
         if (ballAt.Find(board) is { } at)
-            standing.Add(new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise));
+            // A carried ball is drawn lower down, but it counts as being where its player is
+            ballThing = (new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise), PixelOf(at, sliding).Y);
         else if (ballAt.Moving is { } moving)
-            standing.Add(new(sprites.Ball, layout.OnScreen(painter.View.ToPixels(Along(moving.From, moving.To, moving.Share))), BallFootRise, moving.Turns));
-        painter.GroundDone(layout, standing);
+        {
+            // In the air, it counts as being where the ground under it is
+            var ground = layout.OnScreen(painter.View.ToPixels(OnItsWay(moving)));
+            ballThing = (new(sprites.Ball, ground, BallFootRise, moving.Turns, (int)Math.Round(moving.Height * layout.ArtScale)), ground.Y);
+            place = PlaceOf(moving);
+        }
+        if (ballThing is { } found)
+        {
+            // Behind players whose middle is further down than it, and in front of the rest, so in front of whoever has it
+            int index = place switch
+            {
+                BallPlace.InGoal => 0,
+                BallPlace.OverGoal => standing.Count,
+                _ => standing.Count(each => each.Depth <= found.Depth),
+            };
+            standing.Insert(index, found);
+        }
+        painter.GroundDone(layout, [.. standing.Select(each => each.Thing)]);
+
         // These go between the players: the far half of a goal behind its goalkeeper, and the near half in front
         var posts = new Queue<(DrawnPicture Picture, double Foot)>(Posts().OrderBy(post => post.Foot));
         layout.Overhang = Math.Max(0, -posts.Select(post => post.Picture.Corner.Y).DefaultIfEmpty().Min());
-        for (int i = 0; i <= standing.Count; i++)
+        // A high ball can go up past the top too. Then it's all the room there is, not just what the ball needs, as the
+        // effects need new pictures each time this changes
+        if (standing.Any(each => each.Thing.Lift > 0
+                                 && each.Thing.Sprite.Covers(each.Thing.DrawnAt, layout.ArtScale).Top < layout.Area.Y - layout.Overhang))
+            layout.Overhang = Math.Max(layout.Overhang, layout.Area.Y);
+        foreach (var (thing, depth) in standing)
         {
-            // The ball comes after the players, and is never hidden
-            while (posts.TryPeek(out var post) && (i >= players || standing[i].At.Y > post.Foot))
-                painter.Picture(posts.Dequeue().Picture.Texture, layout.Field + post.Picture.Corner);
-            if (i == standing.Count)
-                break;
-            var each = standing[i];
-            if (each.Turns == 0)
-                each.Sprite.Draw(painter, each.At, layout.ArtScale);
+            bool isBall = thing.Sprite == sprites.Ball;
+            // All of the net is over a ball in a goal, and under one that's going over the bar
+            if (!(isBall && place == BallPlace.InGoal))
+                while (posts.TryPeek(out var post) && (depth > post.Foot || (isBall && place == BallPlace.OverGoal)))
+                    DrawPost(posts.Dequeue());
+            if (isBall && place == BallPlace.OverGoal)
+                DrawGoingOff(thing, toLeft: ballAt.Moving!.Value.Beyond < 0);
             else
-                painter.Turned(each.Sprite, each.At, layout.ArtScale, each.Turns);
+                DrawThing(thing);
         }
+        foreach (var post in posts)
+            DrawPost(post);
+
+        void DrawThing(Standing thing)
+        {
+            if (thing.Turns == 0)
+                thing.Sprite.Draw(painter, thing.DrawnAt, layout.ArtScale);
+            else
+                painter.Turned(thing.Sprite, thing.DrawnAt, layout.ArtScale, thing.Turns);
+        }
+
+        // As if the space beside the pitch is in front of it: only the part that's over the pitch is drawn. The edge can
+        // be slanted and clipping can't, so it's done a row of the art's pixels at a time
+        void DrawGoingOff(Standing thing, bool toLeft)
+        {
+            var covers = thing.Sprite.Covers(thing.DrawnAt, layout.ArtScale);
+            covers.Inflate(layout.ArtScale * 3, layout.ArtScale * 3);       // it's wider part of the way through a turn
+            if (toLeft ? covers.Left >= layout.EdgeAt(covers.Top, true) && covers.Left >= layout.EdgeAt(covers.Bottom, true)
+                       : covers.Right <= layout.EdgeAt(covers.Top, false) && covers.Right <= layout.EdgeAt(covers.Bottom, false))
+            {
+                DrawThing(thing);
+                return;
+            }
+            for (int y = covers.Top; y < covers.Bottom; y += layout.ArtScale)
+            {
+                int edge = Math.Clamp(layout.EdgeAt(y, toLeft), covers.Left, covers.Right);
+                using (painter.ClipPixels(toLeft ? new(edge, y, covers.Right - edge, layout.ArtScale)
+                                                 : new(covers.Left, y, edge - covers.Left, layout.ArtScale)))
+                    DrawThing(thing);
+            }
+        }
+
+        void DrawPost((DrawnPicture Picture, double Foot) post) =>
+            painter.Picture(post.Picture.Texture, layout.Field + post.Picture.Corner);
+    }
+
+    /// <summary>Where a ball is drawn among everything else: by how far down the pitch it is, or, for a shot that's
+    /// reached a goal, under the net or over the bar.</summary>
+    private enum BallPlace { InOrder, InGoal, OverGoal }
+
+    private BallPlace PlaceOf(BallOnItsWay ball)
+    {
+        if (ball.Beyond == 0 || sprites.PitchLines is not { } lines)
+            return BallPlace.InOrder;
+        // How far past the goal line it is, on the flat pitch as the lines are
+        double x = (painter.View.ToPixels(OnItsWay(ball)).X - layout.Field.X) / (double)layout.ArtScale;
+        double past = ball.Beyond < 0 ? lines.Left - x : x - lines.Right;
+        if (ball.Height >= settings.GoalHeight)
+            return past > -sprites.Ball.Size.X ? BallPlace.OverGoal : BallPlace.InOrder;       // before it touches the bar
+        return past > 0 ? BallPlace.InGoal : BallPlace.InOrder;
     }
 
     /// <summary>Both goals, in halves, and the corner posts, with how far down the screen each one's post is. Players

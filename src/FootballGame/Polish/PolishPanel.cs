@@ -11,7 +11,7 @@ namespace FootballGame;
 /// menu's Save writes to settings.json and its Reload puts back.</summary>
 internal sealed class PolishPanel
 {
-    private const int Wide = 300, Margin = 10, Padding = 12, Row = 22, Small = 13;
+    private const int Wide = 300, Margin = 10, Padding = 12, Row = 19, Gap = 6, Small = 13;
 
     private readonly App _app;
     private readonly List<IWidget> _widgets = [];
@@ -51,10 +51,20 @@ internal sealed class PolishPanel
         Section("Ball passes", () => settings.BallPassAnimation, on => settings.BallPassAnimation = on);
         Slide("Speed", () => settings.BallPassSpeed, value => settings.BallPassSpeed = value, 1, 20, 0.5, " tiles/s");
         Slide("Spin", () => settings.BallPassSpin, value => settings.BallPassSpin = value, 0, 2, 0.05, " /tile");
-        y += 12;
+        y += Gap;
+        Section("Lobs", () => settings.BallLobAnimation, on => settings.BallLobAnimation = on);
+        Slide("Speed", () => settings.BallLobSpeed, value => settings.BallLobSpeed = value, 1, 20, 0.5, " tiles/s");
+        Slide("Height", () => settings.BallLobHeight, value => settings.BallLobHeight = value, 0, 60, 1, " /tile");
+        y += Gap;
+        Section("Shots", () => settings.BallShotAnimation, on => settings.BallShotAnimation = on);
+        Slide("Speed", () => settings.BallShotSpeed, value => settings.BallShotSpeed = value, 1, 40, 0.5, " tiles/s");
+        Slide("Height", () => settings.BallShotHeight, value => settings.BallShotHeight = value, 0, 40, 0.5, "");
+        Slide("Goal delay", () => settings.BallShotDelay, value => settings.BallShotDelay = value, 0, 5, 0.1, " s");
+        Slide("Miss delay", () => settings.BallShotMissDelay, value => settings.BallShotMissDelay = value, 0, 5, 0.1, " s");
+        y += Gap;
         Section("Player movement", () => settings.PlayerMoveAnimation, on => settings.PlayerMoveAnimation = on);
         Slide("Speed", () => settings.PlayerMoveSpeed, value => settings.PlayerMoveSpeed = value, 1, 20, 0.5, " tiles/s");
-        y += 12;
+        y += Gap;
         Label("Goals", heading: true);
         y += Row + 4;
         // In the art's pixels
@@ -62,7 +72,7 @@ internal sealed class PolishPanel
         Slide("Width", () => settings.GoalWidth, value => settings.GoalWidth = value, 20, 60, 0.5, "");
         Slide("Net top", () => settings.GoalNetTop, value => settings.GoalNetTop = value, 0, 16, 0.5, "");
         Slide("Thickness", () => settings.GoalThickness, value => settings.GoalThickness = value, 1, 6, 0.1, "");
-        y += 12;
+        y += Gap;
         Label("Corner posts", heading: true);
         y += Row + 4;
         Slide("Height", () => settings.CornerHeight, value => settings.CornerHeight = value, 5, 40, 0.5, "");

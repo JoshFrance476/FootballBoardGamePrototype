@@ -10,6 +10,9 @@ public static class ActionDice
     public const double Win = 0.0;
     public const double Lose = 0.999999;
 
+    // How these messages start. Replays don't store how a shot went any other way
+    internal const string ShotMissed = "Shot missed", ShotSaved = "Saved by the keeper";
+
     /// <summary>Attempt an Outcome.
     ///
     /// roll() returns a number from 0 up to 1; something with a 0.6 chance works when
@@ -106,17 +109,27 @@ public static class ActionDice
         }
 
         Team? goalFor = null;
+        Hex? swappedWithKeeper = null;
         if (outcome.ShotAt is { } goal && !intercepted && !lost)
         {
             if (roll() >= outcome.ShotChance)
             {
-                board.Ball = goal;                          // missed: loose on the goal tile
-                messages.Add($"Shot missed ({Percent.Of(outcome.ShotChance)} on target)");
+                // Missed: the goalkeeper goes back to the goal tile and has it. Anyone standing there swaps places
+                // with them. Without a goalkeeper it's loose there
+                board.Ball = goal;
+                if (board.KeeperTile(player.Team.Other()) is { } keeper && keeper.Coord != goal)
+                {
+                    Board.SwapPlayers(keeper, board[goal]);
+                    swappedWithKeeper = keeper.Coord;
+                    if (destination.Coord == goal)
+                        destination = keeper;               // it was the shooter
+                }
+                messages.Add($"{ShotMissed} ({Percent.Of(outcome.ShotChance)} on target)");
             }
             else if (outcome.SaveChance > 0 && roll() < outcome.SaveChance)
             {
                 board.Ball = outcome.KeeperAt!.Value;       // saved: the keeper catches it
-                messages.Add($"Saved by the keeper ({Percent.Of(outcome.SaveChance)} save chance)");
+                messages.Add($"{ShotSaved} ({Percent.Of(outcome.SaveChance)} save chance)");
             }
             else
             {
@@ -131,6 +144,7 @@ public static class ActionDice
             Tile = destination,
             Message = string.Join(" - ", messages),
             GoalFor = goalFor,
+            KeeperLeft = swappedWithKeeper,
             TackleWon = tackleWon,
             LostBall = intercepted || lost,
         };

@@ -86,6 +86,15 @@ public sealed class ReplayFrame
     public required ReplayState State { get; init; }
 }
 
+public enum ShotEnd { Goal, Saved, Missed }
+
+/// <summary>A shot: where the ball was, the tile it was aimed at, and how it went.</summary>
+/// <param name="From">The shooter's tile.</param>
+/// <param name="To">The goalkeeper's tile if they saved it, otherwise the goal's.</param>
+/// <param name="End">How it went.</param>
+/// <param name="AtLeft">It was at the goal on the left.</param>
+public readonly record struct Shot(Hex From, Hex To, ShotEnd End, bool AtLeft);
+
 /// <param name="Action">An action's name, "step" or "end turn".</param>
 /// <param name="From">Where the player was. Null for End turn.</param>
 /// <param name="To">The tile clicked.</param>

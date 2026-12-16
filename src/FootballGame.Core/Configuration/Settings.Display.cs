@@ -62,6 +62,22 @@ public sealed partial class Settings
     /// <summary>How many times the ball turns round for each tile it goes, about: each pass is rounded to whole
     /// turns. 0 = it doesn't.</summary>
     public double BallPassSpin { get; set; }
+    /// <summary>Move lofted balls (lobs, crosses...) smoothly, in an arc.</summary>
+    public bool BallLobAnimation { get; set; }
+    /// <summary>How fast, in tiles a second along the ground. It's the same all the way.</summary>
+    public double BallLobSpeed { get; set; }
+    /// <summary>How high the middle of the arc is for each tile the ball goes, in the art's pixels.</summary>
+    public double BallLobHeight { get; set; }
+    /// <summary>Move shots smoothly.</summary>
+    public bool BallShotAnimation { get; set; }
+    /// <summary>How fast, in tiles a second on average, like BallPassSpeed.</summary>
+    public double BallShotSpeed { get; set; }
+    /// <summary>How far above the ground shots aim, in the art's pixels. Misses go over the bar instead.</summary>
+    public double BallShotHeight { get; set; }
+    /// <summary>How many seconds the ball lies in the goal before everyone's shown back at kick-off.</summary>
+    public double BallShotDelay { get; set; }
+    /// <summary>How many seconds the ball is out of sight after a miss, before it's shown on the goal's tile.</summary>
+    public double BallShotMissDelay { get; set; }
     /// <summary>Slide players to where they move to.</summary>
     public bool PlayerMoveAnimation { get; set; }
     /// <summary>How fast, in tiles a second. It's the same all the way.</summary>

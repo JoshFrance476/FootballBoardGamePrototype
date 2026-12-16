@@ -13,7 +13,12 @@ namespace FootballGame.Drawing;
 /// <param name="FootRise">How far above its lowest pixel the middle of its foot is, in the art's pixels. It's seen
 /// a little from above, so the front edge is lower.</param>
 /// <param name="Turns">How far round it's been turned, clockwise. 1 = all the way.</param>
-internal readonly record struct Standing(Sprite Sprite, Point At, int FootRise, double Turns = 0);
+/// <param name="Lift">How far up the screen it's drawn from there, in pixels, because it's in the air.</param>
+internal readonly record struct Standing(Sprite Sprite, Point At, int FootRise, double Turns = 0, int Lift = 0)
+{
+    /// <summary>Where its pivot is drawn.</summary>
+    public Point DrawnAt => new(At.X, At.Y - Lift);
+}
 
 /// <summary>Draws shapes and text on the canvas.
 ///

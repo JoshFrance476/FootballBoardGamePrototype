@@ -306,6 +306,11 @@ public class GameScreen : Screen
         }
         if (!input.IsLeftClick)
             return false;
+        if (_animation.ShowingGoal)
+        {
+            _animation.SkipGoal();      // what's on show isn't what would be clicked, so that's all it does
+            return true;
+        }
         if (MarkRect.Contains(input.Position))
         {
             OpenNote(Game.TurnNumber);
@@ -356,17 +361,24 @@ public class GameScreen : Screen
         var match = Match();
         var sizes = match.Layout.Sizes;
         var motion = _animation.Show(_matchRecord, Viewing);
+        bool beforeGoal = motion.Frame != Viewing;
         if (_history is { } shown)
             DrawHistory(painter, match, shown, motion);
+        else if (beforeGoal)
+        {
+            // The match has gone back to kick-off, so this is the position it was scored from
+            var game = _matchRecord.GameAt(motion.Frame, Settings);
+            match.Draw(game, Ai.Controls(game.ActiveTeam), motion: motion);
+        }
         else
         {
             var route = !Game.Over && !AiTurn ? Game.FindHoverRoute() : null;
             match.Draw(Game, AiTurn, Ai.Highlight, Game.Over ? FullTime() : null, route, motion);
         }
-        if (!Game.Over || _history != null)
+        if (!Game.Over || _history != null || beforeGoal)
             painter.Text("Esc: menu", (U(10), U(6)), U(15), Settings.FaintTextColour);
         DrawHistoryBar(painter, sizes);
-        if (!Game.Over && !AiTurn && _history == null)
+        if (!Game.Over && !AiTurn && _history == null && !beforeGoal)
             match.DrawTooltip(Game.HoverChances(), _mouse ?? App.MousePosition);
         int marks = TimestampCount;
         painter.Text("+ timestamp" + (marks > 0 ? $" ({marks})" : ""), MarkRect.Location, U(14), Settings.FaintTextColour);
@@ -387,7 +399,7 @@ public class GameScreen : Screen
     private void DrawHistory(Painter painter, MatchPainter match, int index, PitchPainter.InMotion motion)
     {
         painter.Fill(Settings.BackgroundColour);
-        DrawFrame(painter, _ => match, _matchRecord, index, Settings, motion);
+        DrawFrame(painter, _ => match, _matchRecord, Settings, motion);
         var (x, y) = (match.Layout.Sizes.UiPosition.X, match.Layout.Sizes.UiPosition.Y);
         painter.Text($"Looking back: {_matchRecord.PositionText(index)}", (x, y), U(22), bold: true);
         painter.Text(painter.Fit(_matchRecord.DescribeMove(index), match.Layout.Sizes.Screen.X - 2 * x, U(16)),
@@ -402,12 +414,12 @@ public class GameScreen : Screen
     /// <param name="painter">What to draw with.</param>
     /// <param name="makeMatch">What draws it, given the settings with the replay's pitch and team names.</param>
     /// <param name="record">The replay.</param>
-    /// <param name="index">The frame.</param>
     /// <param name="settings">The game's settings.</param>
-    /// <param name="motion">What's on its way somewhere.</param>
-    public static void DrawFrame(Painter painter, Func<Settings, MatchPainter> makeMatch, Replay record, int index,
+    /// <param name="motion">The frame, and what's on its way somewhere.</param>
+    public static void DrawFrame(Painter painter, Func<Settings, MatchPainter> makeMatch, Replay record,
                                  Settings settings, PitchPainter.InMotion motion)
     {
+        int index = motion.Frame;
         var frame = record.Frames[index];
         var (start, end) = (frame.Move?.From, frame.Move?.To);
         var game = record.GameAt(index, settings);

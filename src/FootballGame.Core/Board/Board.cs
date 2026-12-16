@@ -157,4 +157,7 @@ public sealed class Board
         to.Player = from.Player;
         from.Player = null;
     }
+
+    /// <summary>Put whoever's on each tile on the other one. Either can be empty.</summary>
+    public static void SwapPlayers(Tile one, Tile other) => (one.Player, other.Player) = (other.Player, one.Player);
 }
