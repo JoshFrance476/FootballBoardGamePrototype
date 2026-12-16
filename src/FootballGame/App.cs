@@ -61,6 +61,12 @@ public sealed class App : Microsoft.Xna.Framework.Game
     public Settings Settings { get; }
     public Theme Theme { get; }
     public Painter Painter => _painter!;
+
+    /// <summary>The screen effects. Null = there aren't any: a hidden app has none unless a test gives it some.</summary>
+    internal GameEffects? Effects { get => _effects; set => _effects = value; }
+
+    /// <summary>How the effects bend the pitch, for the screens that show it tilted. Null = it's flat.</summary>
+    internal FootballGame.Effects.Bend? Bend => _effects?.Layer.Bend;
     /// <summary>The art.</summary>
     public Sprites.SpriteLibrary Sprites => _sprites!;
 

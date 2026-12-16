@@ -1,4 +1,5 @@
 using FootballGame.Core;
+using FootballGame.Effects;
 using FootballGame.Sprites;
 using Microsoft.Xna.Framework;
 
@@ -8,7 +9,10 @@ namespace FootballGame.Drawing;
 /// agree.
 ///
 /// The pitch is drawn with the art, at a whole-number scale, when USE_SPRITES is on and the pitch is the one
-/// the art is drawn for. Otherwise it's coloured hexes, shrunk if it's too big to fit.</summary>
+/// the art is drawn for. Otherwise it's coloured hexes, shrunk if it's too big to fit.
+///
+/// The Tilt effect can bend the art's pitch. The ground is drawn flat and bent afterwards, so Centre and
+/// CentrePixel are always places on the flat pitch. What's drawn after that goes through OnScreen.</summary>
 public sealed class PitchLayout
 {
     private const int ArtHexSize = 31;      // the art's hexes are 54 pixels across, so about 31 to a corner
@@ -34,8 +38,9 @@ public sealed class PitchLayout
     /// <param name="space">The space to fit it into. Null = between the score and the turn info.</param>
     /// <param name="artScale">How big to draw the art. Null = the biggest whole number that fits.</param>
     /// <param name="useArt">False for coloured hexes even if the art would do.</param>
+    /// <param name="bend">How the pitch is bent. Null = flat. Coloured hexes are always flat.</param>
     public PitchLayout(Settings settings, SpriteLibrary sprites, View view, Sizes sizes, Rectangle? space = null,
-                       int? artScale = null, bool useArt = true)
+                       int? artScale = null, bool useArt = true, Bend? bend = null)
     {
         (_view, _sprites) = (view, sprites);
         var area = space ?? sizes.PitchSpace;
@@ -52,6 +57,7 @@ public sealed class PitchLayout
             _grid = new(Field.X + corner.X * ArtScale, Field.Y + corner.Y * ArtScale);
             HexSize = ArtHexSize * ArtScale / view.Scale;
             Area = new(Field.X, Field.Y, art.X * ArtScale, art.Y * ArtScale);
+            Bend = bend;
             return;
         }
 
@@ -80,6 +86,18 @@ public sealed class PitchLayout
 
     /// <summary>What the pitch covers, in pixels.</summary>
     public Rectangle Area { get; }
+
+    /// <summary>How the pitch is bent. Null = it's flat.</summary>
+    public Bend? Bend { get; }
+
+    /// <summary>Where a place on the flat pitch is on the screen, in pixels.</summary>
+    public Point OnScreen(Point pixel)
+    {
+        if (Bend is not { } bend)
+            return pixel;
+        var (x, y) = bend.ToScreen(pixel.X, pixel.Y, Area);
+        return new((int)Math.Round(x), (int)Math.Round(y));
+    }
 
     /// <summary>From the centre of a tile to its corners, in layout units.</summary>
     public double HexSize { get; }
@@ -119,8 +137,9 @@ public sealed class PitchLayout
             return HexMath.FromPixel(new(position.X, position.Y), HexSize, _gap, _origin);
         // CentrePixel's sum backwards, which gives fractions of a tile, and then the nearest whole one
         var (step, shift, first) = _sprites.GridMetrics;
-        var pixel = _view.ToPixels(position) - _grid;
-        double x = (double)pixel.X / ArtScale, y = (double)pixel.Y / ArtScale;
+        var pixel = _view.ToPixels(position);
+        var (flatX, flatY) = Bend is { } bend ? bend.ToGround(pixel.X, pixel.Y, Area) : (pixel.X, pixel.Y);
+        double x = (flatX - _grid.X) / ArtScale, y = (flatY - _grid.Y) / ArtScale;
         double r = (y - first.Y) / step.Y;
         return HexMath.Round((x - first.X - shift * r) / step.X, r);
     }

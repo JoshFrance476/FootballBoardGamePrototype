@@ -56,11 +56,16 @@ internal sealed class GameEffects : IDisposable
     {
         var painter = _app.Painter;
         painter.AfterPitch = !Layer.WantsPitch ? null
-            : pitch => Layer.DrawPitch(pitch.Area, new() { ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field });
+            : pitch => Layer.DrawPitch(pitch.Area, new()
+            {
+                ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field,
+                Bend = pitch.Bend, Background = Background(painter),
+            });
         painter.AfterGround = !Layer.WantsGround ? null
             : (pitch, standing) => Layer.DrawGround(pitch.Area, new()
             {
                 ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field,
+                Bend = pitch.Bend, Background = Background(painter),
                 Objects = [.. standing.Select(each => Object(each, pitch.ArtScale))],
             });
         Layer.Draw(painter.Size, Scene, paint);
@@ -71,6 +76,12 @@ internal sealed class GameEffects : IDisposable
         painter.Begin();
         _panel.Draw();
         painter.End();
+    }
+
+    private static Color Background(Painter painter)
+    {
+        var colour = painter.Settings.BackgroundColour;
+        return new(colour.R, colour.G, colour.B);
     }
 
     private static SceneObject Object(Standing thing, int scale)

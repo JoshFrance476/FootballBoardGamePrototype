@@ -121,8 +121,9 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     private Spot WhereIs(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
         sliding?.TryGetValue(coord, out var way) == true ? Along(way.From, way.To, way.Share) : Centre(coord);
 
-    private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
-        sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord);
+    /// <summary>The same in pixels, on the bent pitch if it's bent: where to draw what stands on it.</summary>
+    private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) => layout.OnScreen(
+        sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord));
 
     /// <summary>The art's pitch and its tile highlights: the field and grid, the goals, shaded tiles, and each
     /// marked tile, with the selected one last.</summary>
@@ -182,7 +183,7 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         if (ballAt.Find(board) is { } at)
             standing.Add(new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise));
         else if (ballAt.Moving is { } moving)
-            standing.Add(new(sprites.Ball, painter.View.ToPixels(Along(moving.From, moving.To, moving.Share)), BallFootRise, moving.Turns));
+            standing.Add(new(sprites.Ball, layout.OnScreen(painter.View.ToPixels(Along(moving.From, moving.To, moving.Share))), BallFootRise, moving.Turns));
         painter.GroundDone(layout, standing);
         foreach (var each in standing)
             if (each.Turns == 0)
@@ -390,7 +391,11 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     public void DrawBallPreviews(Game game)
     {
         foreach (var coord in game.PreviewOptions.Values.Select(outcome => outcome.BallTo).OfType<Hex>().Distinct())
-            painter.Circle(settings.BallColour, Centre(coord), Scaled(settings.BallRadius), settings.PreviewBallWidth);
+        {
+            // These go over the players, so after the pitch is bent
+            var centre = layout.Bend == null ? Centre(coord) : painter.View.FromPixels(layout.OnScreen(layout.CentrePixel(coord)));
+            painter.Circle(settings.BallColour, centre, Scaled(settings.BallRadius), settings.PreviewBallWidth);
+        }
     }
 
     /// <summary>Where the hovered move goes (Game.FindHoverRoute): the tiles the player's route crosses and

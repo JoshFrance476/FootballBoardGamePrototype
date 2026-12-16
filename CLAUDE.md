@@ -112,6 +112,7 @@ What they check:
 - **The app**, in a hidden window (`RunningApp`): input, widgets, fonts, timestamps,
   and the AI stopping while the match is paused.
 - **Animations** (`MatchAnimationTests`): the ball and players moving, which moves animate, and the Polish panel.
+- **The tilted pitch** (`TiltTests`): its picture, what stands on it and clicks agree, and when it's flat.
 - **Action points** (`ActionPointTests`): costs, starting points, gains, free repositions, and the AI keeping to them.
 - **Tackle actions** (`TackleActionTests`): when they can be used, their chances, and the AI using them.
 - **Ranking:** rounding, and when the ladder needs a reset.
@@ -249,7 +250,7 @@ off, and while they're off the game draws straight to the window, exactly as it 
   `src/FootballGame/Effects/`, `effects/` and `.config/`, and their references in the solution and
   `FootballGame.csproj`, then the code that stops building (`_effects` in `App`), `ArtPixels`
   in `Screen` and `GameScreen`, `PitchDone`, `AfterPitch`,
-  `GroundDone` and `AfterGround` in `Painter` and where they're used, `Area` in `PitchLayout`, and
+  `GroundDone` and `AfterGround` in `Painter` and where they're used, `Bend` and `OnScreen` in `PitchLayout` and `App`, `Area` in `PitchLayout`, and
   `Bottom` in `Sprite`.
 - **To add an effect:** make a `ScreenEffect` like `Crt`, and put it in `EffectsLayer.Effects`. The
   panel and presets find its settings by themselves.
@@ -260,8 +261,17 @@ off, and while they're off the game draws straight to the window, exactly as it 
   calls `painter.GroundDone` with the players and ball it's about to draw. Each one's shadow is a
   stack of flat discs, one for each row of its sprite, so new art needs nothing extra. Only the art
   has shadows, not coloured hexes. They fall on the ground, never on other players.
+- **Tilt** makes the top of the pitch narrower than the bottom ("Narrower", 0 to 20%, starts flat), and "Squash" moves the
+  rows towards the top, from evenly spaced to how a camera would see them. Josh's decisions: only matches and replays
+  are tilted, and players stay the same size and pixel-perfect.
+  - It's an effect on the ground, used before the shadows. The pitch and its highlights are drawn flat, then bent.
+    Anything drawn after `GroundDone` has to go through `PitchLayout.OnScreen`, and clicks are bent back in `CoordAt`.
+  - The space beside the tilted pitch is painted over with the plain background (`BesidePitch`), so the pitch's
+    effects don't show there. Players who stick out over the edge keep them.
+  - `Bend` has the sums, and `Tilt.fx` does the same ones. Change them together.
+  - A screen's pitch is tilted if it gives its `PitchLayout` `App.Bend`. Coloured hexes are always flat.
 - **For lights later,** `Scene.Objects` already says what's on the pitch and where.
-- Nothing bends the picture yet. An effect that does must bend mouse positions too.
+- An effect that bends the whole picture must bend mouse positions too. Only Tilt bends anything yet.
 
 ## Animations (the Polish panel)
 

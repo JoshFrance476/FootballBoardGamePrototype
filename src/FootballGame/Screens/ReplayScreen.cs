@@ -181,7 +181,7 @@ public sealed class ReplayScreen : Screen
     {
         var sizes = Sizes.ForMenus(Settings);
         GameScreen.DrawFrame(painter, shown => new MatchPainter(painter, shown, sizes, new PitchPainter(
-            painter, shown, App.Sprites, new PitchLayout(shown, App.Sprites, painter.View, sizes, PitchRect()))),
+            painter, shown, App.Sprites, new PitchLayout(shown, App.Sprites, painter.View, sizes, PitchRect(), bend: App.Bend))),
             Record, Index, Settings, _animation.Show(Record, Index));
         painter.Text(painter.Fit("Replay - " + Record.WhoPlayed, 300, 14), (10, 6), 14, Settings.FaintTextColour);
 
