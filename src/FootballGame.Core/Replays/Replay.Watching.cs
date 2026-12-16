@@ -152,6 +152,13 @@ public sealed partial class Replay
                 Look = Kits?.Looks.LastOrDefault(look => look.Team == player.Team && look.Number == player.Number).Look,
                 Shirt = Kits?.Shirts?[player.Team],
             };
-        return Game.AtReplayFrame(board, frame, Pitch.TurnLimit);
+
+        // Who had the ball when this turn started isn't stored, but the turn's first frame shows it
+        int first = index;
+        while (first > 0 && Frames[first - 1].State.Turn == frame.State.Turn)
+            first--;
+        var start = Frames[first].State;
+        bool startedWithBall = start.Players.Any(player => player.At == start.Ball && player.Team == start.Team);
+        return Game.AtReplayFrame(board, frame, Pitch.TurnLimit, startedWithBall);
     }
 }

@@ -36,18 +36,14 @@ public static class SettingsValidation
                 if (unknown.ContainsKey("rotate"))
                     throw Wrong($"{where} has \"rotate\", but players now only face left or right: " +
                                 "use \"turn\": true to flip them round.");
-                if (unknown.ContainsKey("cost"))
-                    throw Wrong($"{where} has a \"cost\", but action points are gone: each turn now has free steps " +
-                                "plus one action (two with the ball). Remove \"cost\".");
-                if (unknown.ContainsKey("tackle"))
-                    throw Wrong($"{where} has \"tackle\", but there's no tackle action any more: players tackle by " +
-                                "moving across the opponent with the ball. Remove the action (or its \"tackle\" key), " +
-                                "and take it out of any player's action list.");
                 if (unknown.ContainsKey("shield"))
                     throw Wrong($"{where} has \"shield\", but shielding has been taken out of the game. Remove the " +
                                 "action (or its \"shield\" key), and take it out of any player's slots and presets.");
                 throw Wrong($"{where} has unknown keys {Sorted(unknown.Keys)}; allowed: {Sorted(ActionDefinition.Keys)}");
             }
+
+            if (action.Cost is < 0 or > Settings.MaxActionPoints)
+                throw Wrong($"{where}[\"cost\"] must be a whole number from 0 to {Settings.MaxActionPoints}");
 
             foreach (string requirement in action.Requires ?? [])
                 if (!ActionDefinition.Requirements.Contains(requirement))
@@ -76,9 +72,19 @@ public static class SettingsValidation
                 if (action.Ball != null) mixed.Add("ball");
                 if (action.Shoot != null) mixed.Add("shoot");
                 if (action.Lofted != null) mixed.Add("lofted");
+                if (action.Tackle != null) mixed.Add("tackle");
                 if (mixed.Count > 0)
                     throw Wrong($"{where} shoves, so it can't also have {string.Join(", ", mixed)}: the shove decides " +
                                 "where the player goes (it can turn or face the way it moved)");
+            }
+
+            if (action.Tackle == true)
+            {
+                if (action.Self == null)
+                    throw Wrong($"{where} tackles, so it needs a \"self\": the tiles the player can move to");
+                if (action.Ball != null || action.Shoot == true || action.Lofted == true)
+                    throw Wrong($"{where} tackles, so it can't also have ball, shoot or lofted: the player hasn't " +
+                                "got the ball until the tackle's won");
             }
 
             if (action.Tags is { } tags)
@@ -101,8 +107,9 @@ public static class SettingsValidation
 
     private static void CheckDisplay(Settings settings)
     {
-        if (!SameNames(settings.TackleChance.Keys, ["front", "behind"]))
-            throw Wrong("TACKLE_CHANCE needs exactly the keys front, behind");
+        foreach (var (name, chances) in TackleChances(settings))
+            if (!SameNames(chances.Keys, ["front", "behind"]))
+                throw Wrong($"{name} needs exactly the keys front, behind");
         if (settings.AiProgressStop < 1)
             throw Wrong("AI_PROGRESS_STOP must be null or a whole number, 1 or more");
         foreach (var (name, scale) in new[] { ("MATCH_UI_SCALE", settings.MatchUiScale),
@@ -123,11 +130,15 @@ public static class SettingsValidation
             throw Wrong("GOAL_COLOURS needs exactly the keys left, right");
     }
 
+    private static (string Name, OrderedDictionary<string, double> Chances)[] TackleChances(Settings settings) =>
+        [("TACKLE_CHANCE", settings.TackleChance), ("TACKLE_ACTION_CHANCE", settings.TackleActionChance)];
+
     private static void CheckChances(Settings settings)
     {
-        foreach (var (side, chance) in settings.TackleChance)
-            if (!IsChance(chance))
-                throw Wrong($"TACKLE_CHANCE[\"{side}\"] must be a chance from 0 to 1");
+        foreach (var (name, chances) in TackleChances(settings))
+            foreach (var (side, chance) in chances)
+                if (!IsChance(chance))
+                    throw Wrong($"{name}[\"{side}\"] must be a chance from 0 to 1");
         foreach (var (distance, chance) in settings.ShotChance)
             if (!IsChance(chance))
                 throw Wrong($"SHOT_CHANCE[\"{distance}\"] must be a chance from 0 to 1");
@@ -142,17 +153,17 @@ public static class SettingsValidation
 
     private static void CheckTurnsAndRanking(Settings settings)
     {
-        if (settings.ActionsPerTurn.Home < 0 || settings.ActionsPerTurn.Away < 0)
-            throw Wrong("ACTIONS_PER_TURN needs a whole number (0 or more) for each team, " +
-                        "e.g. {\"home\": 1, \"away\": 1}");
-        foreach (var (name, count) in new[]
+        foreach (var (name, points) in new[]
                  {
-                     ("START_POSSESSION_ACTIONS", settings.StartPossessionActions),
-                     ("TACKLE_POSSESSION_ACTIONS", settings.TacklePossessionActions),
-                     ("RECEIVE_POSSESSION_ACTIONS", settings.ReceivePossessionActions),
+                     ("START_AP_IN_POSSESSION", settings.StartApInPossession),
+                     ("START_AP_OUT_OF_POSSESSION", settings.StartApOutOfPossession),
+                     ("TACKLE_AP", settings.TackleAp),
+                     ("FIRST_POSSESSION_AP", settings.FirstPossessionAp),
                  })
-            if (count < 0)
-                throw Wrong($"{name} must be a whole number, 0 or more");
+            if (points is < 0 or > Settings.MaxActionPoints)
+                throw Wrong($"{name} must be a whole number from 0 to {Settings.MaxActionPoints}");
+        if (!Settings.FreeRepositionChoices.Contains(settings.FreeReposition))
+            throw Wrong($"FREE_REPOSITION must be one of {string.Join(", ", Settings.FreeRepositionChoices.Select(each => $"\"{each}\""))}");
         if (settings.RankingTeams is < 1 or > 100)
             throw Wrong("RANKING_TEAMS must be a whole number from 1 to 100");
         foreach (var (name, value) in new[]

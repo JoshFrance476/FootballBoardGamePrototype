@@ -71,7 +71,7 @@ public sealed partial class Replay
             Score = game.Score,
             Team = game.ActiveTeam,
             Turn = game.TurnNumber,
-            Actions = game.ActionsRemaining,
+            Actions = game.ActionPoints,
             Over = game.Over,
         };
     }

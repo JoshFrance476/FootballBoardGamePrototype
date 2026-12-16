@@ -104,7 +104,7 @@ public class AiPlayTests
             };
         game.Board.Ball = ball;
         game.ActiveTeam = Team.Home;
-        game.ActionsRemaining = actions;
+        game.ActionPoints = actions;      // in the tests' settings, everything costs 1
         game.HadBall.Clear();
         game.HadBall.Add(ball);
         return game;

@@ -36,12 +36,14 @@ public static partial class SettingsEditing
         return null;
     }
 
-    /// <summary>Add an action (empty unless one is given) and return its name: an unused "new action N" unless
+    /// <summary>Add an action (empty unless one is given), costing 0 unless it says, and return its name: an unused "new action N" unless
     /// a name is given.</summary>
     public static string NewAction(Settings settings, string? name = null, ActionDefinition? action = null)
     {
         name = string.IsNullOrEmpty(name) ? UnusedActionName(settings) : name.Trim();
-        settings.Actions[name] = action == null ? new() : Copied(action);
+        var added = action == null ? new() : Copied(action);
+        added.Cost ??= 0;       // so it's in the file to edit by hand
+        settings.Actions[name] = added;
         settings.Changed();
         return name;
     }

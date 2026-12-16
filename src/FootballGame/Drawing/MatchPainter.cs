@@ -79,7 +79,7 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
             return;
         var at = sizes.UiPosition;
         var team = painter.Text(settings.TeamNames[game.ActiveTeam], at, sizes.Font);
-        painter.Text($"Actions left: {game.ActionsRemaining}    Steps left: {game.StepsLeft}", (at.X, team.Bottom),
+        painter.Text($"Action points: {game.ActionPoints}", (at.X, team.Bottom),
                      sizes.ButtonFont);
         if (game.Status != "")
             painter.Text(game.Status, (team.Right + U(20), MatchLayout.Centre(team).Y), sizes.ButtonFont,
@@ -112,7 +112,7 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
             int tagsBottom = DrawButtonTags(rect, tags, faded: fill == settings.ButtonDisabledColour);
             var area = MatchLayout.Inflate(new(rect.Left, tagsBottom, rect.Width, rect.Bottom - tagsBottom),
                                            -2 * sizes.ButtonPadding, -U(2));
-            painter.FitLabel(Capitalised(name), text, area, sizes.ButtonFont, MatchLayout.Centre(area));
+            painter.FitLabel($"{Capitalised(name)} ({game.CostOf(name)})", text, area, sizes.ButtonFont, MatchLayout.Centre(area));
         }
     }
 
@@ -159,7 +159,7 @@ public sealed class MatchPainter(Painter painter, Settings settings, Sizes sizes
             game.Over ? ("Full time", disabled)
             : aiTurn ? ("AI's turn", disabled)
             // Highlighted once the team has nothing left to do
-            : game.ActionsRemaining == 0 && game.StepsLeft == 0
+            : game.NothingLeft
                 ? ("End turn", (settings.ButtonActiveColour, settings.ButtonActiveTextColour))
                 : ("End turn", (settings.ButtonColour, settings.ButtonTextColour));
         DrawButton(_layout.EndTurnButton, label, fill, text);

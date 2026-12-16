@@ -17,10 +17,12 @@ internal static class SettingsDefaults
     // Each makes a new value every time, so two Settings never share a list.
     private static readonly Dictionary<string, Action<Settings>> Defaults = new()
     {
-        ["ACTIONS_PER_TURN"] = s => s.ActionsPerTurn = new() { Home = 1, Away = 1 },
-        ["START_POSSESSION_ACTIONS"] = s => s.StartPossessionActions = 1,
-        ["TACKLE_POSSESSION_ACTIONS"] = s => s.TacklePossessionActions = 1,
-        ["RECEIVE_POSSESSION_ACTIONS"] = s => s.ReceivePossessionActions = 1,
+        ["START_AP_IN_POSSESSION"] = s => s.StartApInPossession = 6,
+        ["START_AP_OUT_OF_POSSESSION"] = s => s.StartApOutOfPossession = 4,
+        ["TACKLE_AP"] = s => s.TackleAp = 2,
+        ["FIRST_POSSESSION_AP"] = s => s.FirstPossessionAp = 1,
+        ["TACKLE_ACTION_CHANCE"] = s => s.TackleActionChance = new() { ["front"] = 0.8, ["behind"] = 0.4 },
+        ["FREE_REPOSITION"] = s => s.FreeReposition = "both",
         ["TURNS_PER_TEAM"] = s => s.TurnsPerTeam = 0,
         ["AI_RESULT_WEIGHT"] = s => s.AiResultWeight = 2.0,
         // 0 = ignore the score
@@ -68,8 +70,8 @@ internal static class SettingsDefaults
         ["TAG_COLOURS"] = s => s.TagColours = new()
         {
             ["move"] = new(140, 200, 255), ["dribble"] = new(120, 220, 160), ["pass"] = new(255, 220, 120),
-            ["lob"] = new(255, 180, 110), ["shoot"] = new(255, 135, 135), ["shove"] = new(200, 160, 255),
-            ["turn"] = new(205, 205, 205),
+            ["lob"] = new(255, 180, 110), ["shoot"] = new(255, 135, 135), ["tackle"] = new(255, 150, 215),
+            ["shove"] = new(200, 160, 255), ["turn"] = new(205, 205, 205),
         },
         ["TAG_TEXT_COLOUR"] = s => s.TagTextColour = new(20, 20, 20),
         ["ACTION_PRESETS"] = s => s.ActionPresets = [],

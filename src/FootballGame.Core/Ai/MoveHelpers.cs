@@ -4,6 +4,10 @@ namespace FootballGame.Core.Ai;
 /// considering, how their dice can fall, and what trying one leads to.</summary>
 internal static class MoveHelpers
 {
+    /// <summary>Safety limit on the moves in a turn that's only being imagined. Actions can be free, so nothing in the
+    /// rules makes a turn end.</summary>
+    public const int MaxTurnMoves = 12;
+
     private static readonly List<DiceBranch> NoDice = [new(1, [])];
 
     // --- Moves worth considering ---
@@ -41,10 +45,9 @@ internal static class MoveHelpers
         {
             if (game.CanStep(tile))
                 kinds.Add((tile, Move.Step));
-            if (game.CanAct)
-                foreach (string action in tile.Player!.Actions)
-                    if (!IsWastedTurn(game, tile.Coord, action))
-                        kinds.Add((tile, action));
+            foreach (string action in tile.Player!.Actions)
+                if (game.CanAfford(action) && !IsWastedTurn(game, tile.Coord, action))
+                    kinds.Add((tile, action));
         }
         return kinds;
     }
@@ -125,6 +128,8 @@ internal static class MoveHelpers
     {
         var action = settings.Actions[name];
         if (action.Shoot == true)
+            return true;
+        if (action.Tackle == true)
             return true;
         if ((action.Self != null || action.Shove == true) && settings.TackleChance.Values.Any(chance => chance != 0))
             return true;        // moving across the carrier, or past opponents with the ball

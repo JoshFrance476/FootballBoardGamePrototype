@@ -24,6 +24,10 @@ public class SettingsValidationTests
         ("tag more than once", s => s.Actions["pass"].Tags = ["pass", "pass"]),
         ("doesn't do anything", s => s.Actions["turn"].Turn = false),
         ("TACKLE_CHANCE needs", s => s.TackleChance.Remove("front")),
+        ("TACKLE_ACTION_CHANCE needs", s => s.TackleActionChance.Remove("behind")),
+        ("TACKLE_ACTION_CHANCE[\"front\"]", s => s.TackleActionChance["front"] = 2),
+        ("needs a \"self\"", s => s.Actions["tackle"].Self = null),
+        ("it can't also have ball", s => s.Actions["tackle"].Shoot = true),
         ("TACKLE_CHANCE[\"front\"]", s => s.TackleChance["front"] = 2),
         ("AI_PROGRESS_STOP", s => s.AiProgressStop = 0),
         ("MATCH_UI_SCALE", s => s.MatchUiScale = 5),
@@ -33,8 +37,12 @@ public class SettingsValidationTests
         ("INTERCEPT_CHANCE", s => s.InterceptChance = -0.1),
         ("LOFTED_MISS_CHANCE", s => s.LoftedMissChance = 2),
         ("TAG_COLOURS[\"move\"]", s => s.TagColours["move"] = new(1, 2, 3, 4)),
-        ("ACTIONS_PER_TURN", s => s.ActionsPerTurn.Away = -1),
-        ("TACKLE_POSSESSION_ACTIONS", s => s.TacklePossessionActions = -1),
+        ("START_AP_IN_POSSESSION", s => s.StartApInPossession = 21),
+        ("START_AP_OUT_OF_POSSESSION", s => s.StartApOutOfPossession = -1),
+        ("TACKLE_AP", s => s.TackleAp = -1),
+        ("FIRST_POSSESSION_AP", s => s.FirstPossessionAp = -1),
+        ("FREE_REPOSITION", s => s.FreeReposition = "home"),
+        ("ACTIONS[\"pass\"][\"cost\"]", s => s.Actions["pass"].Cost = 21),
         ("RANKING_TEAMS", s => s.RankingTeams = 101),
         ("RANKING_LOSS_MAX", s => s.RankingLossMax = -1),
         ("more than 0", s => s.RankingPointsPerPlace = 0),
@@ -79,8 +87,6 @@ public class SettingsValidationTests
 
     [Theory]
     [InlineData("rotate", "only face left or right")]
-    [InlineData("cost", "action points are gone")]
-    [InlineData("tackle", "no tackle action any more")]
     [InlineData("shield", "shielding has been taken out")]
     [InlineData("jump", "unknown keys jump")]
     public void ExplainsKeysAnActionCantHave(string key, string message)

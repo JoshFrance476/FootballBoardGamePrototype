@@ -99,6 +99,7 @@ public sealed class ReplayState
     public required Score Score { get; init; }
     public required Team Team { get; init; }
     public required int Turn { get; init; }
+    /// <summary>Action points left. In replays from before those, the actions left.</summary>
     public required int Actions { get; init; }
     public required bool Over { get; init; }
 }

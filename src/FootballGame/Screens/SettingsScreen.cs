@@ -25,15 +25,9 @@ public sealed class SettingsScreen : Screen
             Next(), $"{Settings.TeamNames[team]} played by", [("human", "Human"), ("ai", "Computer")],
             () => Settings.Controllers[team], value => Settings.Controllers[team] = value);
 
-        Stepper ActionsPerTurn(Team team) => new(
-            Next(), $"{Settings.TeamNames[team]} actions per turn", () => Settings.ActionsPerTurn[team],
-            value => Change(() => Settings.ActionsPerTurn[team] = (int)value), 1, 0, 9);
-
         Widgets.AddRange([
             Controller(Team.Home),
             Controller(Team.Away),
-            ActionsPerTurn(Team.Home),
-            ActionsPerTurn(Team.Away),
             new Stepper(Next(), "Action slots per player", () => Settings.ActionSlots,
                         value => SettingsEditing.SetActionSlots(Settings, (int)value), 1, 0, 12),
             new Stepper(Next(), "Turns per team", () => Settings.TurnsPerTeam,

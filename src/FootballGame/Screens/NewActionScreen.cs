@@ -28,7 +28,7 @@ public sealed class NewActionScreen : Screen
         {
             Editing = true, Draft = _name,
         };
-        const int width = (600 - 48 - 6 * 6) / 7;
+        const int width = (600 - 48 - 7 * 6) / 8;
         for (int i = 0; i < ActionDefinition.AllTags.Length; i++)
         {
             string kind = ActionDefinition.AllTags[i];
@@ -102,6 +102,8 @@ public sealed class NewActionScreen : Screen
             parts.Add("only without the ball");
         if (action.Shove == true)
             parts.Add("shoves a neighbouring opponent back");
+        else if (action.Tackle == true)
+            parts.Add("tackles the opponent with the ball by moving across them");
         else if (action.Self != null && action.Ball is { WithPlayer: true })
             parts.Add(requires.Contains("possession") ? "moves the player with the ball"
                       : "moves the player, with the ball if they have it");

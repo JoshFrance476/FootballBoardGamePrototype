@@ -45,11 +45,11 @@ public sealed partial class Game
     public bool ViewingOpponent => Selected?.Player is { } player && player.Team != ActiveTeam;
 
     /// <summary>The options for the selected player's action, by tile to click; empty if it can't
-    /// be used now. For your own player that includes having no action left; for an opponent
+    /// be used now. For your own player that includes not having the points for it; for an opponent
     /// it's what the action could do on their turn from here.</summary>
     public OrderedDictionary<Hex, Outcome> OptionsFor(string action)
     {
-        if (Selected == null || (!ViewingOpponent && !CanAct))
+        if (Selected == null || (!ViewingOpponent && !CanAfford(action)))
             return NoOptions;
         return ActionOutcomes.For(Board, Selected, action);
     }

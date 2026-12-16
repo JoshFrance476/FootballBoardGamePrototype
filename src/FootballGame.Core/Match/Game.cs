@@ -1,6 +1,6 @@
 namespace FootballGame.Core;
 
-/// <summary>A match: turns, the action budget and the score.
+/// <summary>A match: turns, action points and the score.
 ///
 /// The rules are here: whose turn it is, what's left this turn, the score, the board. What
 /// the human player has selected is in Game.Selection.cs, so the AI can copy a game and play
@@ -9,14 +9,18 @@ namespace FootballGame.Core;
 /// A turn:
 ///   - Every player on the team may take one free step to an empty neighbouring tile,
 ///     ending up facing the side (left or right) they stepped towards. A player with the
-///     ball takes it with them; stepping onto a loose ball picks it up.
-///   - The team has ACTIONS_PER_TURN actions, which any of its players can use.
-///   - The first time each player gets the ball in a turn, the team earns extra actions,
-///     which any of its players can use: holding it at the start of the turn earns
-///     START_POSSESSION_ACTIONS, winning it by moving across the carrier
-///     TACKLE_POSSESSION_ACTIONS, and any other way (receiving a pass, picking up a loose
-///     ball) RECEIVE_POSSESSION_ACTIONS. Getting it back later in the same turn earns
-///     nothing more.
+///     ball takes it with them; stepping onto a loose ball picks it up. FREE_REPOSITION can give
+///     these to only the team with the ball, only the team without it, or nobody. That's decided
+///     when the turn starts, so winning or losing the ball during it changes nothing.
+///   - Actions cost action points (AP), which the whole team shares. Nothing else limits
+///     them, so an action costing 0 can always be used. Each turn starts with
+///     START_AP_IN_POSSESSION points if the team has the ball, or START_AP_OUT_OF_POSSESSION
+///     if not. Points left at the end of the turn are lost.
+///   - The first time each player gets the ball in a turn, the team gains points: TACKLE_AP
+///     for winning it by moving across the carrier, or FIRST_POSSESSION_AP any other way
+///     (receiving a pass, picking up a loose ball). Getting it back later in the same turn
+///     gains nothing more, and neither does having it when the turn starts. Only the team
+///     whose turn it is can gain points.
 ///   - Steps and actions can happen in any order.
 ///   - Steps can tackle, and be tackled, like any other move: see <see cref="Challenges"/>.
 ///
@@ -47,8 +51,11 @@ public sealed partial class Game
 
     public Team ActiveTeam { get; internal set; }
 
-    /// <summary>Actions the team can still take this turn, with any of its players.</summary>
-    public int ActionsRemaining { get; internal set; }
+    /// <summary>The points the team has left for actions this turn, with any of its players.</summary>
+    public int ActionPoints { get; internal set; }
+
+    /// <summary>Did the team whose turn it is have the ball when the turn started? Decides its free steps.</summary>
+    public bool StartedWithBall { get; private set; }
 
     // This turn's records, by the tile each player is on now
     /// <summary>Players who've had the ball this turn.</summary>
@@ -77,16 +84,18 @@ public sealed partial class Game
         TurnLimit = other.TurnLimit;
         Over = other.Over;
         ActiveTeam = other.ActiveTeam;
-        ActionsRemaining = other.ActionsRemaining;
+        ActionPoints = other.ActionPoints;
+        StartedWithBall = other.StartedWithBall;
         HadBall = [.. other.HadBall];
         Stepped = [.. other.Stepped];
         LastActions = new(other.LastActions);
     }
 
     /// <summary>The position at a frame of a replay, to look at. It can't be played on.</summary>
-    internal static Game AtReplayFrame(Board board, ReplayFrame frame, int? turnLimit) => new(board, frame, turnLimit);
+    internal static Game AtReplayFrame(Board board, ReplayFrame frame, int? turnLimit, bool startedWithBall) =>
+        new(board, frame, turnLimit, startedWithBall);
 
-    private Game(Board board, ReplayFrame frame, int? turnLimit)
+    private Game(Board board, ReplayFrame frame, int? turnLimit, bool startedWithBall)
     {
         Board = board;
         Roll = () => throw new InvalidOperationException("A replay can't be played on");
@@ -96,7 +105,8 @@ public sealed partial class Game
         TurnLimit = turnLimit;
         Over = frame.State.Over;
         ActiveTeam = frame.State.Team;
-        ActionsRemaining = frame.State.Actions;
+        ActionPoints = frame.State.Actions;
+        StartedWithBall = startedWithBall;
     }
 
     /// <summary>An independent copy for the AI to experiment on. The selection and the message
@@ -113,14 +123,15 @@ public sealed partial class Game
         }
         ActiveTeam = team;
         TurnNumber++;
-        ActionsRemaining = Settings.ActionsPerTurn[team];
         HadBall.Clear();
         Stepped.Clear();
         LastActions.Clear();
         HoverAction = null;
         HoverTile = null;
-        // Holding the ball at the start of the turn counts as a first possession
-        CheckNewCarrier(Settings.StartPossessionActions);
+        StartedWithBall = HasBall(team);
+        ActionPoints = StartedWithBall ? Settings.StartApInPossession : Settings.StartApOutOfPossession;
+        if (StartedWithBall)
+            HadBall.Add(Board.Ball);        // they've had it now, so getting it back gains nothing
     }
 
     // --- Recording ---
@@ -147,9 +158,9 @@ public sealed partial class Game
     public sealed class Snapshot
     {
         public required Hex Ball;
-        public required int ActionsRemaining, TurnNumber;
+        public required int ActionPoints, TurnNumber;
         public required Team ActiveTeam;
-        public required bool Over;
+        public required bool Over, StartedWithBall;
         public required Score Score;
         public required string Message;
         public required Hex[] HadBall, Stepped;
@@ -169,7 +180,8 @@ public sealed partial class Game
         return new Snapshot
         {
             Ball = Board.Ball,
-            ActionsRemaining = ActionsRemaining,
+            ActionPoints = ActionPoints,
+            StartedWithBall = StartedWithBall,
             TurnNumber = TurnNumber,
             ActiveTeam = ActiveTeam,
             Over = Over,
@@ -195,7 +207,8 @@ public sealed partial class Game
             player.Facing = facing;
         }
         Board.Ball = snapshot.Ball;
-        ActionsRemaining = snapshot.ActionsRemaining;
+        ActionPoints = snapshot.ActionPoints;
+        StartedWithBall = snapshot.StartedWithBall;
         TurnNumber = snapshot.TurnNumber;
         ActiveTeam = snapshot.ActiveTeam;
         Over = snapshot.Over;
@@ -213,12 +226,23 @@ public sealed partial class Game
 
     public bool HasBall(Team team) => Board.PlayerAt(Board.Ball)?.Team == team;
 
-    /// <summary>True if the team has an action left (any player can use it).</summary>
-    public bool CanAct => ActionsRemaining > 0;
+    /// <summary>The points an action takes.</summary>
+    public int CostOf(string action) => Settings.Actions.GetValueOrDefault(action)?.Cost ?? 0;
 
-    public bool CanStep(Tile tile) => !Stepped.Contains(tile.Coord);
+    /// <summary>True if the team has the points for an action.</summary>
+    public bool CanAfford(string action) => CostOf(action) <= ActionPoints;
 
-    /// <summary>Empty neighbouring tiles this player could step to (none if they've stepped).</summary>
+    /// <summary>True if the team has no free steps and no points for any of its players' actions.</summary>
+    public bool NothingLeft => StepsLeft == 0 && !OwnTiles().Any(tile => tile.Player!.Actions.Any(CanAfford));
+
+    /// <summary>True if the team whose turn it is gets free steps this turn.</summary>
+    public bool StepsAreFree => Settings.RepositionsFree(StartedWithBall);
+
+    /// <summary>True if this player of the team whose turn it is still has their free step.</summary>
+    public bool CanStep(Tile tile) => StepsAreFree && !Stepped.Contains(tile.Coord);
+
+    /// <summary>Empty neighbouring tiles this player could step to (none if they've stepped, or their
+    /// team doesn't get free steps this turn).</summary>
     public List<Hex> StepTargets(Tile tile)
     {
         var found = new List<Hex>();
@@ -260,8 +284,8 @@ public sealed partial class Game
         {
             foreach (var target in StepTargets(tile))
                 moves.Add(new Move(tile.Coord, Move.Step, target));
-            if (CanAct)
-                foreach (string name in tile.Player!.Actions)
+            foreach (string name in tile.Player!.Actions)
+                if (CanAfford(name))
                     foreach (var target in ActionOutcomes.For(Board, tile, name).Keys)
                         moves.Add(new Move(tile.Coord, name, target));
         }
@@ -283,17 +307,17 @@ public sealed partial class Game
         var from = Board[move.From!.Value];
         var result = move.Action == Move.Step ? Step(from, move.Target!.Value) : Act(from, move.Action, move.Target!.Value);
         if (result.GoalFor == null)     // after a goal, the next turn has already started
-            CheckNewCarrier(Settings.ReceivePossessionActions);
+            CheckNewCarrier();
         Record(move, team);
         return result;
     }
 
     /// <summary>If the ball is now with a player of the team to move who hasn't had it yet this
-    /// turn, earn the team extra actions.</summary>
-    private void CheckNewCarrier(int earns)
+    /// turn, gain the team points.</summary>
+    private void CheckNewCarrier()
     {
         if (Board.PlayerAt(Board.Ball)?.Team == ActiveTeam && HadBall.Add(Board.Ball))
-            ActionsRemaining += earns;
+            ActionPoints += Settings.FirstPossessionAp;
     }
 
     private Result Step(Tile tile, Hex target)
@@ -333,14 +357,14 @@ public sealed partial class Game
         PlayerMoved(tile.Coord, target);
         Stepped.Add(target);
         if (tackleWon && HadBall.Add(target))
-            ActionsRemaining += Settings.TacklePossessionActions;
+            ActionPoints += Settings.TackleAp;
         return new Result { Tile = destination };
     }
 
     private Result Act(Tile tile, string action, Hex target)
     {
         var outcome = ActionOutcomes.For(Board, tile, action)[target];
-        ActionsRemaining--;
+        ActionPoints -= CostOf(action);
         var result = ActionDice.Apply(Board, tile, outcome, Roll);
         var movedTo = result.Tile.Coord;
         PlayerMoved(tile.Coord, movedTo);
@@ -349,7 +373,7 @@ public sealed partial class Game
         // The tackler's first possession this turn. If the same action passes the ball on,
         // the receiver still earns one as usual.
         if (result.TackleWon && HadBall.Add(movedTo))
-            ActionsRemaining += Settings.TacklePossessionActions;
+            ActionPoints += Settings.TackleAp;
         if (result.GoalFor is { } team)
             GoalScored(team, outcome.ScoreChance);
         return result;

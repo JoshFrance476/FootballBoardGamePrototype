@@ -21,7 +21,8 @@ public sealed class ActionsScreen : Screen
     private static readonly (string Key, string Label)[] RequireLabels =
         [("possession", "Has the ball"), ("no_possession", "Without ball"), ("goalkeeper", "Goalkeeper"), ("in_own_box", "In own box")];
     private static readonly (string Key, string Label)[] EffectLabels =
-        [("shoot", "Shoot"), ("lofted", "Lofted"), ("shove", "Shove"), ("turn", "Turn"), ("face_movement", "Face move")];
+        [("shoot", "Shoot"), ("lofted", "Lofted"), ("shove", "Shove"), ("turn", "Turn"), ("face_movement", "Face move"),
+         ("tackle", "Tackle")];
     private static readonly (string List, string Label)[] GivenTo = [("BASE_ACTIONS", "Outfield"), ("KEEPER_BASE_ACTIONS", "Keepers")];
 
     private string? _selected;
@@ -78,7 +79,9 @@ public sealed class ActionsScreen : Screen
             Widgets.Add(new Toggle(new(x + i * 91, 368, 87, 30), label, () => HasAction() && BaseList(list).Contains(_selected!),
                                    on => SetGiven(list, on), enabled: HasAction));
         }
-        Widgets.Add(new Confirm(new(x, 412, w, 30), "Delete action", "Click again to delete", Delete, enabled: HasAction));
+        Widgets.Add(new Stepper(new(x, 412, w, 30), "Action points", () => Action?.Cost ?? 0, SetCost, 1, 0,
+                                FootballGame.Core.Settings.MaxActionPoints, enabled: HasAction));
+        Widgets.Add(new Confirm(new(x, 452, w, 30), "Delete action", "Click again to delete", Delete, enabled: HasAction));
         for (int i = 0; i < ActionDefinition.AllTags.Length; i++)
         {
             string tag = ActionDefinition.AllTags[i];
@@ -95,7 +98,7 @@ public sealed class ActionsScreen : Screen
     private static bool? Flag(ActionDefinition action, string key) => key switch
     {
         "shoot" => action.Shoot, "lofted" => action.Lofted, "shove" => action.Shove,
-        "turn" => action.Turn, _ => action.FaceMovement,
+        "tackle" => action.Tackle, "turn" => action.Turn, _ => action.FaceMovement,
     };
 
     private static void SetFlagValue(ActionDefinition action, string key, bool? value)
@@ -105,6 +108,7 @@ public sealed class ActionsScreen : Screen
             case "shoot": action.Shoot = value; break;
             case "lofted": action.Lofted = value; break;
             case "shove": action.Shove = value; break;
+            case "tackle": action.Tackle = value; break;
             case "turn": action.Turn = value; break;
             default: action.FaceMovement = value; break;
         }
@@ -120,6 +124,12 @@ public sealed class ActionsScreen : Screen
             requires = [.. requires.OrderBy(each => Array.FindIndex(RequireLabels, label => label.Key == each))];
         }
         Action.Requires = requires.Count > 0 ? requires : null;
+        Settings.Changed();
+    }
+
+    private void SetCost(double value)
+    {
+        Action!.Cost = (int)value;
         Settings.Changed();
     }
 
@@ -295,7 +305,7 @@ public sealed class ActionsScreen : Screen
     private List<string> Shown() =>
         [.. Settings.Actions.Keys.Where(name => _filter.All(ActionRows.Tags(Settings, name).Contains))];
 
-    /// <summary>Tag pills in rows of three above the list (the eighth place is Clear).</summary>
+    /// <summary>Tag pills in rows of three above the list (the ninth place is Clear).</summary>
     private static Rectangle FilterRect(int i) =>
         new(10 + i % 3 * (FilterWidth + 4), FilterTop + i / 3 * (FilterHeight + 3), FilterWidth, FilterHeight);
 

@@ -24,7 +24,7 @@ public static class Evaluation
         var carrier = game.Board[game.Board.Ball];
         if (carrier.Player != null && game.ActiveTeam != carrier.Player.Team)
         {
-            var attempts = TackleThreats.Attempts(game.Board, carrier, game.Stepped, game.ActionsRemaining);
+            var attempts = TackleThreats.Attempts(game.Board, carrier, game.Stepped, game.ActionPoints, game.StepsAreFree);
             if (attempts.Count > 0)
             {
                 double chance = TackleThreats.CombinedChance(attempts);
@@ -135,12 +135,14 @@ public static class Evaluation
         terms.ShotChance = Shooting.ScoringChance(board, carrying, board.Ball) * side;
         if (game.ActiveTeam != carrying)        // the defenders move next: can they tackle?
             terms.BallSafety = -side * TackleThreats.CombinedChance(
-                TackleThreats.Attempts(board, carrier, game.Stepped, game.ActionsRemaining));
+                TackleThreats.Attempts(board, carrier, game.Stepped, game.ActionPoints, game.StepsAreFree));
         else                                    // the carrier's team moves next: can it shoot?
-            terms.ShotThreat = ShotThreat(board, carrier) * side;
+            terms.ShotThreat = ShotThreat(board, carrier, game.StepsAreFree) * side;
 
         var mates = occupied.Where(tile => tile.Player!.Team == carrying && tile != carrier).ToList();
-        var passes = PassingOptions(board, carrier, mates);
+        // The carrier's team passes this turn if it's theirs, or else in a turn they'll start with the ball
+        bool steps = game.ActiveTeam == carrying ? game.StepsAreFree : settings.RepositionsFree(startsWithBall: true);
+        var passes = PassingOptions(board, carrier, mates, steps);
         double bestPass = passes.Count > 0 ? passes.Values.Max() : 0;
         terms.Support = mates.Count > 0 ? passes.Values.Sum() / mates.Count * side : 0;
         terms.Trapped = -(1 - TackleThreats.EscapeChance(board, carrier)) * (1 - bestPass) * side;
@@ -190,10 +192,10 @@ public static class Evaluation
     }
 
     /// <summary>Best chance of scoring the carrier's team can set up on its next turn: a shot from
-    /// where the carrier is, or from nearer the goal (free step, then an action that moves them
-    /// with the ball), which needs them to step away without being tackled first. Ignores
-    /// blockers.</summary>
-    private static double ShotThreat(Board board, Tile carrier)
+    /// where the carrier is, or from nearer the goal (free step if they get one, then an
+    /// action that moves them with the ball), which needs them to step away without being tackled
+    /// first. Ignores blockers.</summary>
+    private static double ShotThreat(Board board, Tile carrier, bool steps)
     {
         var team = carrier.Player!.Team;
         int distance = HexMath.Distance(board.Ball, board.GoalAttackedBy(team));
@@ -201,7 +203,7 @@ public static class Evaluation
         double ChanceFrom(int tiles) => board.Settings.ShotChance.GetValueOrDefault(tiles) * notSaved;
 
         double here = ChanceFrom(distance);
-        double moved = ChanceFrom(Math.Max(1, distance - 1 - ActionFacts.Of(board.Settings).CarryRange));
+        double moved = ChanceFrom(Math.Max(1, distance - (steps ? 1 : 0) - ActionFacts.Of(board.Settings).CarryRange));
         if (moved > here)
             moved *= TackleThreats.EscapeChance(board, carrier);
         return Math.Max(here, moved);
@@ -209,12 +211,12 @@ public static class Evaluation
 
     /// <summary>How good a pass to each teammate is, 0 to 1, by where they stand: each one the
     /// carrier could kick the ball to next with one of their own actions, either where the
-    /// teammate stands or after the teammate's free step to an empty tile next to them.
+    /// teammate stands or after the teammate's free step (if they get one) to an empty tile next to them.
     ///
     /// It's the chance the ball gets through (for a lofted ball the chance it doesn't miss the
     /// target, otherwise the chance nobody intercepts it), halved if an opponent stands next to
     /// the receiver (they'd be trapped). Paths blocked by an opponent don't count.</summary>
-    private static Dictionary<Hex, double> PassingOptions(Board board, Tile carrier, List<Tile> mates)
+    private static Dictionary<Hex, double> PassingOptions(Board board, Tile carrier, List<Tile> mates, bool steps)
     {
         var best = new Dictionary<Hex, double>();
         if (mates.Count == 0)
@@ -224,6 +226,8 @@ public static class Evaluation
         foreach (var mate in mates)
         {
             receivers[mate.Coord] = (mate.Coord, false);
+            if (!steps)
+                continue;
             foreach (var coord in HexMath.Neighbours(mate.Coord))
                 if (board.Find(coord) is { Player: null })
                     receivers.TryAdd(coord, (mate.Coord, true));

@@ -76,21 +76,39 @@ public sealed partial class Settings
     /// many. 0 = no limit.</summary>
     public int TurnsPerTeam { get; set; }
 
-    /// <summary>Actions each team starts every turn with, before possession bonuses.</summary>
-    public PerTeam<int> ActionsPerTurn { get; set; } = null!;
+    /// <summary>The most action points anything can cost or give.</summary>
+    public const int MaxActionPoints = 20;
 
-    // Extra actions the team earns the first time each player has the ball in a
-    // turn, by how they got it: they had it when the turn started, they won it by
-    // moving across the carrier, or any other way (a pass, a loose ball).
-    public int StartPossessionActions { get; set; }
-    public int TacklePossessionActions { get; set; }
-    public int ReceivePossessionActions { get; set; }
+    // The action points (AP) a team starts its turn with, by whether it has the ball. Both
+    // teams get the same, and points left at the end of a turn are lost.
+    public int StartApInPossession { get; set; }
+    public int StartApOutOfPossession { get; set; }
+
+    // Points the team gains the first time each player gets the ball in its turn: by
+    // winning it with a tackle, or any other way (a pass, a loose ball). Winning it in the
+    // other team's turn gains nothing.
+    public int TackleAp { get; set; }
+    public int FirstPossessionAp { get; set; }
+
+    /// <summary>Who gets each player's free reposition: one of FreeRepositionChoices.</summary>
+    public string FreeReposition { get; set; } = null!;
+
+    public static readonly string[] FreeRepositionChoices = ["both", "in_possession", "out_of_possession", "none"];
+
+    /// <summary>Does a team get free repositions in a turn it starts with the ball, or without it? A loose ball
+    /// is nobody's, so then neither team has it.</summary>
+    public bool RepositionsFree(bool startsWithBall) =>
+        FreeReposition == "both" || FreeReposition == (startsWithBall ? "in_possession" : "out_of_possession");
 
     // --- Chances ---
 
-    /// <summary>Chance a tackle wins the ball, by which side of the carrier the tackler is
-    /// on: "front" (the three tiles on the side the carrier faces) or "behind".</summary>
+    /// <summary>Chance a tackle made by moving wins the ball, by which side of the carrier the
+    /// tackler is on: "front" (the three tiles on the side the carrier faces) or "behind". Also
+    /// for the carrier going past an opponent.</summary>
     public OrderedDictionary<string, double> TackleChance { get; set; } = null!;
+
+    /// <summary>The same for a tackle made with a tackle action.</summary>
+    public OrderedDictionary<string, double> TackleActionChance { get; set; } = null!;
 
     /// <summary>A pass along the ground gives every opponent next to a tile it crosses this
     /// chance to take it, once for each such tile. 0 turns it off.</summary>

@@ -12,7 +12,8 @@ public static class ActionOutcomes
     /// Empty if the action can't be used: a requirement fails, or no option is valid. An
     /// option is invalid if the player or ball would end up off the board, the player would
     /// land on someone, or a shot would be out of range or made without the ball at the
-    /// player's feet. Doesn't check whether the team has an action left; that's the Game's job.</summary>
+    /// player's feet, or a tackle action wouldn't tackle the opponent with the ball. Doesn't
+    /// check whether the team has the points for it; that's the Game's job.</summary>
     public static OrderedDictionary<Hex, Outcome> For(Board board, Tile tile, string actionName,
                                                       bool checkRequirements = true)
     {
@@ -169,11 +170,14 @@ public static class ActionOutcomes
             }
             else
             {
-                if (Challenges.TackleRoute(board, tile, playerTo) is not { } move)
+                if (Challenges.TackleRoute(board, tile, playerTo, action.Tackle == true) is not { } move)
                     return null;
                 outcome = outcome with { Route = move.Route, Tackle = hasBall ? null : move.Tackle };
             }
         }
+
+        if (action.Tackle == true && outcome.Tackle == null)
+            return null;        // a tackle action is only for tackling
 
         if (!carries && ballTo is { } target && target != tile.Coord)
         {

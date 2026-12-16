@@ -26,9 +26,6 @@ public readonly record struct PlanInfo(int Plans, int Checked, double Value, Pla
 /// finished greedily for each possible result.</summary>
 internal sealed class Planner
 {
-    /// <summary>Safety limit on searched moves in one turn.</summary>
-    private const int MaxTurnMoves = 12;
-
     /// <summary>Near-identical plans kept on a shortlist.</summary>
     private const int PlansPerGroup = 2;
 
@@ -117,7 +114,7 @@ internal sealed class Planner
         var finished = new List<TurnPlan>();
         var finishedKeys = new HashSet<(string, Move?)>();      // with the dice move, if it ends with one
         var seen = new HashSet<string> { PositionKey.Of(game) };
-        for (int step = 0; step < MaxTurnMoves && beam.Count > 0 && !_time.IsUp(share); step++)
+        for (int step = 0; step < MoveHelpers.MaxTurnMoves && beam.Count > 0 && !_time.IsUp(share); step++)
         {
             var partial = new List<(double Value, Game State, List<Move> Moves)>();
             foreach (var (state, moves) in beam)
@@ -165,7 +162,7 @@ internal sealed class Planner
 
     /// <summary>The best plans to check against replies, in the order to check them. Kinds of plan
     /// take turns, best kind first, so each kind's best plans are checked early even when the quick
-    /// estimate rates them lower (it can't see what the extra actions from winning the ball or
+    /// estimate rates them lower (it can't see what the action points from winning the ball or
     /// receiving a pass lead to). Only PlansPerGroup near-identical plans get in, and a kind drops
     /// out once its plans are ShortlistMargin below the best.</summary>
     private static List<TurnPlan> Shortlist(List<TurnPlan> plans, int count)
@@ -259,7 +256,7 @@ internal sealed class Planner
         _time.StopIfCancelled();
         if (game.Over)
             return [(1, game)];
-        if (depth >= MaxTurnMoves)
+        if (depth >= MoveHelpers.MaxTurnMoves)
             return [(1, Ended(game).Game)];
 
         var best = Move.EndTurn;

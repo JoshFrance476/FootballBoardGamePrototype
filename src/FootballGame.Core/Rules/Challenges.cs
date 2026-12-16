@@ -8,13 +8,13 @@ public readonly record struct RiskyRoute(Hex[] Route, Risk[] Risks);
 
 /// <summary>Tackles and interceptions: who gets a chance to win the ball when something moves.
 ///
-/// Tackling: there's no tackle action. A player tackles by moving across the opponent
-/// who has the ball: their route goes from a tile next to the carrier to another tile
+/// Tackling: a player tackles by moving across the opponent who has the ball: their route goes from a tile next to the carrier to another tile
 /// next to them (a single step round them counts). It's only a tackle if every route of
 /// the move crosses the carrier; if one goes round, it isn't. The chance is TACKLE_CHANCE
 /// for the side of the carrier the tackler starts crossing from (front or behind, by the
 /// way the carrier faces). Either way the tackler ends up where they were going: with
-/// the ball if the tackle wins.
+/// the ball if the tackle wins. A tackle action works the same way, but with the better
+/// chances of TACKLE_ACTION_CHANCE.
 ///
 /// Going past: a carrier whose route goes past an opponent the same way gives that
 /// opponent a free tackle. The carrier takes their safest route. Each opponent passed
@@ -29,11 +29,12 @@ public static class Challenges
     // --- Tackling the carrier ---
 
     /// <summary>The chance of a tackle on a carrier at `carrier` facing `facing`, from the
-    /// tile `from` next to them: in front if it's on the side they face, else behind.</summary>
-    internal static double TackleChance(Settings settings, Hex carrier, int facing, Hex from)
+    /// tile `from` next to them: in front if it's on the side they face, else behind.
+    /// `withAction` is for a tackle action, not just moving.</summary>
+    internal static double TackleChance(Settings settings, Hex carrier, int facing, Hex from, bool withAction = false)
     {
         int direction = HexMath.Neighbours(carrier).IndexOf(from);
-        return settings.TackleChance[HexMath.IsInFront(facing, direction) ? "front" : "behind"];
+        return (withAction ? settings.TackleActionChance : settings.TackleChance)[HexMath.IsInFront(facing, direction) ? "front" : "behind"];
     }
 
     /// <summary>The chance a tackler next to the carrier wins the ball by moving across them
@@ -43,8 +44,9 @@ public static class Challenges
 
     /// <summary>The route a player without the ball takes to a tile, and the tackle they make
     /// on the way if they can't avoid going across the opponent who has the ball. Then the
-    /// route is the one giving the lowest chance. Null if there's no clear route.</summary>
-    public static (Hex[] Route, Risk? Tackle)? TackleRoute(Board board, Tile tile, Hex playerTo)
+    /// route is the one giving the lowest chance. Null if there's no clear route.
+    /// `withAction` is for a tackle action, not just moving.</summary>
+    public static (Hex[] Route, Risk? Tackle)? TackleRoute(Board board, Tile tile, Hex playerTo, bool withAction = false)
     {
         var player = tile.Player!;
         var options = Routes.Clear(board, tile.Coord, playerTo, player.Team);
@@ -60,7 +62,7 @@ public static class Challenges
         {
             if (Routes.CrossingPoint(route, carrier.Coord) is not { } at)
                 return (route, null);       // it can go round: no tackle
-            double chance = TackleChance(board.Settings, carrier.Coord, carrier.Player.Facing, at);
+            double chance = TackleChance(board.Settings, carrier.Coord, carrier.Player.Facing, at, withAction);
             if (best == null || chance < lowest)
                 (best, lowest) = (route, chance);
         }

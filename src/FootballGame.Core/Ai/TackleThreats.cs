@@ -12,21 +12,26 @@ public static class TackleThreats
 {
     /// <summary>The tackles the carrier's opponents can try on their (next) turn, best first.
     ///
-    /// Free steps: each opponent next to the carrier who hasn't stepped yet can step round
-    /// them to an empty tile next to both. Each needs a different empty tile, since a tackler
-    /// who fails stays where they stepped to.
+    /// Free steps (if the opponents get them that turn): each opponent next to the carrier who
+    /// hasn't stepped yet can step round them to an empty tile next to both. Each needs a
+    /// different empty tile, since a tackler who fails stays where they stepped to.
     ///
-    /// One action (if the team has one left): the best of a tackler crossing back after
-    /// failing, or an opponent two tiles away stepping next to the carrier and then moving
-    /// across. Needs a one-tile move action without the ball.
+    /// One action (if the team has the points for it), by moving one tile without the ball or with
+    /// a tackle action, whichever has the better chance: the best of
+    ///   - an opponent next to the carrier with no free step moving across
+    ///   - one who has a free step using both: either the step first and then back across with the
+    ///     action, or the action first
+    ///   - an opponent two tiles away taking a free step next to the carrier, then moving across.
     ///
-    /// Chances are TACKLE_CHANCE for the side they start from.</summary>
-    public static List<TackleAttempt> Attempts(Board board, Tile carrier, IReadOnlySet<Hex> stepped, int actions)
+    /// Chances are TACKLE_CHANCE, or TACKLE_ACTION_CHANCE for a tackle action, for the side they
+    /// start from.</summary>
+    public static List<TackleAttempt> Attempts(Board board, Tile carrier, IReadOnlySet<Hex> stepped, int points,
+                                               bool steps)
     {
         var facts = ActionFacts.Of(board.Settings);
         var team = carrier.Player!.Team;
-        double SideChance(Hex from) =>
-            Challenges.TackleChance(board.Settings, carrier.Coord, carrier.Player.Facing, from);
+        double SideChance(Hex from, bool withAction = false) =>
+            Challenges.TackleChance(board.Settings, carrier.Coord, carrier.Player.Facing, from, withAction);
 
         var ring = new List<Hex>(6);            // the tiles round the carrier...
         var empty = new List<Hex>(6);           // ...and the ones with nobody on
@@ -41,7 +46,7 @@ public static class TackleThreats
         // Free steps, best chance first
         var free = new List<(double Chance, Hex Start)>();
         foreach (var start in ring)
-            if (board[start].Player is { } player && player.Team != team && !stepped.Contains(start))
+            if (board[start].Player is { } player && player.Team != team && steps && !stepped.Contains(start))
             {
                 double chance = SideChance(start);
                 if (chance > 0)
@@ -58,44 +63,69 @@ public static class TackleThreats
                 attempts.Add(new(chance, finish, start));
             }
 
-        if (actions >= 1 && BestAction() is { } best)
+        AddBestAction();
+        return attempts;
+
+        // The chance with an action the player can afford, 0 if there isn't one
+        double ActionChance(Player player, Hex from)
         {
+            var (byMoving, withTackle) = facts.TacklesWithAction(player, points);
+            double moving = byMoving ? SideChance(from) : 0;
+            return withTackle ? Math.Max(moving, SideChance(from, withAction: true)) : moving;
+        }
+
+        void AddBestAction()
+        {
+            TackleAttempt? found = null;
+            int replaces = -1;                  // the free step to change, if the action goes before it
+            TackleAttempt changed = default;
+            double worth = 0;                   // how much of the carrier's chance to keep the ball it takes away
+
+            // A tackler with a free step too, who ends on a free tile
+            for (int i = 0; i < attempts.Count; i++)
+            {
+                var (stepChance, finish, start) = attempts[i];
+                var player = board[start].Player!;
+                if (FirstNeighbour(finish, g => (empty.Contains(g) && !taken.Contains(g))
+                                                || attempts.Any(attempt => attempt.Start == g)) is not { } back)
+                    continue;
+                // The step fails, then they cross back from their finish
+                double after = ActionChance(player, finish);
+                if (after > worth)
+                    (found, replaces, worth) = (new(after, back, start), -1, after);
+                // Or the action from where they are now, then the step back. Worth it when the action's
+                // better chance is from the front, where they start
+                double first = ActionChance(player, start), stepBack = SideChance(finish);
+                if (stepChance < 1 && 1 - (1 - first) * (1 - stepBack) / (1 - stepChance) is var gain && gain > worth + 1e-9)
+                    (found, replaces, changed, worth) = (new(first, finish, start), i, new(stepBack, back, start), gain);
+            }
+            // An opponent next to the carrier who hasn't got a free step moves across
+            foreach (var start in ring)
+                if (board[start].Player is { } player && player.Team != team && (!steps || stepped.Contains(start))
+                    && ActionChance(player, start) is var chance && chance > worth
+                    && FirstNeighbour(start, f => empty.Contains(f) && !taken.Contains(f)) is { } finish)
+                    (found, replaces, worth) = (new(chance, finish, start), -1, chance);
+            // An opponent two tiles away steps next to the carrier, then moves across
+            // (tiles in neighbour order, and the first of two equal tackles is kept)
+            if (steps)
+                foreach (var start in empty)
+                {
+                    if (taken.Contains(start)
+                        || FirstNeighbour(start, f => empty.Contains(f) && !taken.Contains(f)) is not { } finish)
+                        continue;
+                    foreach (var from in HexMath.Neighbours(start))
+                        if (board.PlayerAt(from) is { } player && player.Team != team && !ring.Contains(from)
+                            && !stepped.Contains(from) && ActionChance(player, start) is var chance && chance > worth)
+                            (found, replaces, worth) = (new(chance, finish, from), -1, chance);
+                }
+
+            if (found is not { } best)
+                return;
+            if (replaces >= 0)
+                attempts[replaces] = changed;
             // After the free steps that are just as good
             int at = attempts.FindIndex(attempt => attempt.Chance < best.Chance);
             attempts.Insert(at < 0 ? attempts.Count : at, best);
-        }
-        return attempts;
-
-        TackleAttempt? BestAction()
-        {
-            TackleAttempt? found = null;
-            // A tackler who failed crosses back, from their finish to a free tile
-            foreach (var (_, finish, start) in attempts)
-            {
-                if (!facts.CanTackleWithAction(board[start].Player!))
-                    continue;
-                double chance = SideChance(finish);
-                if (chance > (found?.Chance ?? 0)
-                    && FirstNeighbour(finish, g => (empty.Contains(g) && !taken.Contains(g))
-                                                   || attempts.Any(attempt => attempt.Start == g)) is { } back)
-                    found = new(chance, back, start);
-            }
-            // An opponent two tiles away steps next to the carrier, then moves across
-            // (tiles in neighbour order, and the first of two equal tackles is kept)
-            foreach (var start in empty)
-            {
-                if (taken.Contains(start))
-                    continue;
-                double chance = SideChance(start);
-                if (chance <= (found?.Chance ?? 0)
-                    || FirstNeighbour(start, f => empty.Contains(f) && !taken.Contains(f)) is not { } finish)
-                    continue;
-                if (FirstNeighbour(start, c => board.PlayerAt(c) is { } player && player.Team != team
-                                               && !ring.Contains(c) && !stepped.Contains(c)
-                                               && facts.CanTackleWithAction(player)) is { } from)
-                    found = new(chance, finish, from);
-            }
-            return found;
         }
     }
 

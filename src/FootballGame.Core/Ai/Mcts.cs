@@ -89,8 +89,12 @@ internal static class Mcts
                 Play(node.Move);
             }
 
-            while (!sim.Over && sim.TurnNumber < horizon)
-                sim.Perform(Playouts.NextMove(sim, random));
+            for (int turn = sim.TurnNumber, moves = 0; !sim.Over && sim.TurnNumber < horizon; moves++)
+            {
+                if (sim.TurnNumber != turn)
+                    (turn, moves) = (sim.TurnNumber, 0);
+                sim.Perform(moves < MoveHelpers.MaxTurnMoves ? Playouts.NextMove(sim, random) : Move.EndTurn);
+            }
 
             // Backpropagation
             double value = Evaluation.Evaluate(sim, team, game.Score) - settings.AiActionCost * spent;
@@ -146,8 +150,8 @@ internal static class Mcts
         game.Perform(move);
         double best = Evaluation.Evaluate(game, team, game.Score);
         var tile = game.Board[move.Target!.Value];
-        if (game.CanAct && tile.Player is { } player)
-            foreach (string action in player.Actions)
+        if (tile.Player is { } player)
+            foreach (string action in player.Actions.Where(game.CanAfford))
                 foreach (var target in ActionOutcomes.For(game.Board, tile, action).Keys)
                     best = Math.Max(best, MoveHelpers.ExpectedValue(game, new(tile.Coord, action, target), team)
                                           - game.Settings.AiActionCost);

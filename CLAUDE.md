@@ -22,6 +22,9 @@ What comes next, when Josh asks for it:
 - **Ask Josh before changing how the game plays or looks.** That includes
   fixing something that looks like a bug: point it out and ask, don't fix it
   silently.
+- **Josh makes every design and mechanics decision.** If he hasn't mentioned something a feature
+  needs decided (a rule, a starting value, an edge case, what a screen shows), ask him before building it.
+  Don't pick a default and tell him afterwards.
 - **Build and run the tests after each change** (see Tests). Don't leave a
   failing test behind: fix it, or ask.
 - When a change breaks a test on purpose, update or remove the test with Josh's
@@ -34,8 +37,13 @@ What comes next, when Josh asks for it:
   formats stay testable without a window.
 - Don't write README files.
 - Commit only when Josh asks.
-- `main` is the game as Josh is happy with it. Put experiments and big features on their own
-  branch, and say which branch you're on before changing anything.
+- `main` is the game as Josh is happy with it. Say which branch you're on before changing anything.
+- **Each feature gets its own branch**, started from `main` and named after it (`lighting`), so it can be
+  merged into `main` without the others. If it needs another unmerged feature, tell Josh first.
+- **`experimental` is for trying features together**: feature branches are merged into it. Never merge it into
+  `main`, or start a feature branch from it. It can be remade from `main` when it gets messy, if Josh asks.
+- Quick try-outs can go straight on `experimental`. Keep each commit to one feature, so one worth keeping can be
+  copied to its own branch (`git cherry-pick`).
 - Merge, push or delete branches only when Josh asks. Run the tests before merging into `main`.
 
 ## Running the game
@@ -104,6 +112,8 @@ What they check:
 - **The app**, in a hidden window (`RunningApp`): input, widgets, fonts, timestamps,
   and the AI stopping while the match is paused.
 - **Animations** (`MatchAnimationTests`): the ball and players moving, which moves animate, and the Polish panel.
+- **Action points** (`ActionPointTests`): costs, starting points, gains, free repositions, and the AI keeping to them.
+- **Tackle actions** (`TackleActionTests`): when they can be used, their chances, and the AI using them.
 - **Ranking:** rounding, and when the ladder needs a reset.
 
 **The rules, the AI's evaluation and how the screens look have no tests of their
@@ -135,6 +145,36 @@ it was in.
   sets of changes don't go together, nothing is written and it says why.
   **Reload** reads the file back into the same `Settings` object. If it can't be read,
   the edits are kept and it says why.
+
+## Action points
+
+Josh's decisions. Ask him before changing any of them.
+
+- Each action has a `"cost"` in action points (AP), 0 to 20, set on the Actions screen. 0 if it's left out. The team
+  shares its points, and **nothing else limits actions**: one that costs 0 can be used any number of times.
+- A turn starts with `START_AP_IN_POSSESSION` or `START_AP_OUT_OF_POSSESSION`, the same for both teams. A loose ball
+  is nobody's. Points left at the end of a turn are lost.
+- Each player's first time getting the ball in their team's turn gains `TACKLE_AP` (won with a tackle) or
+  `FIRST_POSSESSION_AP` (a pass or a loose ball). Winning it in the other team's turn gains nothing.
+- Every player's first reposition each turn is free (`Move.Step`), for the teams `FREE_REPOSITION` gives it to: both, only
+  the one with the ball, only the one without, or neither. That's decided when the turn starts, like the starting
+  points, so winning or losing the ball during it changes nothing. The "reposition" action is for moving again, and has its own cost.
+- A match shows each action's cost on its button, greyed out if the team can't afford it. It doesn't show
+  how many free repositions are left.
+- The AI searches stop an imagined turn after `MoveHelpers.MaxTurnMoves`, because free actions could go on for ever.
+- Replays store the points left as `Actions`, where older ones have the actions left.
+- The tests' settings give every action a cost of 1, with 2 AP in possession and 1 out of it, which plays as the game
+  did before action points.
+
+## Tackling
+
+Josh's decisions too. The rules are described in `Challenges.cs`.
+
+- **Moving across the opponent with the ball tackles them**, with the chances in `TACKLE_CHANCE`: a free reposition, any
+  action that moves the player, or a shove. A carrier going past an opponent risks the same chances.
+- **A tackle action** (`"tackle": true`) works the same, with the better chances in `TACKLE_ACTION_CHANCE`. It can only be
+  used where it would tackle the carrier, and it has its own tag instead of "move".
+- The tests' settings keep the older, higher `TACKLE_CHANCE`.
 
 ## Saved files
 

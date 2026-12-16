@@ -42,6 +42,8 @@ public sealed record ActionShape(Hex From, List<Hex> Players, List<Hex> Balls, i
         var parts = new List<string>();
         if (action.Shove == true)
             parts.Add("shoves a neighbouring opponent back and takes their tile (outlined)");
+        else if (action.Tackle == true)
+            parts.Add("tackles the opponent with the ball by moving across them (outlined = where the player can end up)");
         else if (action.Self != null)
             parts.Add("outlined = where the player can end up");
         if (action.Shoot == true)

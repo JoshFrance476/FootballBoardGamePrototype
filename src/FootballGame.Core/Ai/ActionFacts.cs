@@ -7,7 +7,7 @@ internal sealed class ActionFacts
     /// <summary>Furthest any action moves a player together with the ball, in tiles.</summary>
     public int CarryRange { get; }
 
-    private readonly HashSet<string> _movesWithoutBall = [];
+    private readonly Dictionary<string, (int Cost, bool Tackle)> _movesWithoutBall = [];
     private readonly HashSet<string> _pureTurns = [];
     private readonly Dictionary<(string Action, int Facing), Kick> _kicks = [];
 
@@ -30,7 +30,7 @@ internal sealed class ActionFacts
 
             if (action.Self != null && action.Requires?.Contains("possession") != true
                 && action.Self.List.Any(offset => Length(offset) == 1))
-                _movesWithoutBall.Add(name);
+                _movesWithoutBall[name] = (action.Cost ?? 0, action.Tackle == true);
 
             if (action.Turn == true && (action.Self is null or { List.Count: 0 }) && action.Shoot != true && action.Shove != true
                 && (action.Ball is null or { WithPlayer: false, List.Count: 0 }))
@@ -45,14 +45,18 @@ internal sealed class ActionFacts
 
     private static int Length(Hex offset) => HexMath.Distance(default, offset);
 
-    /// <summary>True if the player has an action that moves them one tile without needing the
-    /// ball (like reposition), so they can tackle with it.</summary>
-    public bool CanTackleWithAction(Player player)
+    /// <summary>The ways a player could tackle with an action costing no more than these points: by
+    /// moving one tile without needing the ball (like reposition), and with a tackle action.</summary>
+    public (bool ByMoving, bool WithTackle) TacklesWithAction(Player player, int points)
     {
+        bool moving = false, tackle = false;
         foreach (string name in player.Actions)
-            if (_movesWithoutBall.Contains(name))
-                return true;
-        return false;
+            if (_movesWithoutBall.TryGetValue(name, out var move) && move.Cost <= points)
+            {
+                moving |= !move.Tackle;
+                tackle |= move.Tackle;
+            }
+        return (moving, tackle);
     }
 
     /// <summary>True for an action that only flips the player round (no movement, ball or shot).</summary>

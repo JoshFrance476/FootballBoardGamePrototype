@@ -10,8 +10,8 @@ internal static class PositionKey
         return string.Create(tiles.Count + 5, game, static (key, game) =>
         {
             key[0] = (char)game.TurnNumber;
-            key[1] = (char)((int)game.ActiveTeam + (game.Over ? 2 : 0));
-            key[2] = (char)game.ActionsRemaining;
+            key[1] = (char)((int)game.ActiveTeam + (game.Over ? 2 : 0) + (game.StartedWithBall ? 4 : 0));
+            key[2] = (char)game.ActionPoints;
             key[3] = (char)game.Score.Home;
             key[4] = (char)game.Score.Away;
             // A character for each tile: who's on it, and what they've done this turn

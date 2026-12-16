@@ -1,73 +1,90 @@
 {
   "ACTIONS": {
     "reposition": {
+      "cost": 1,
       "self": [[1, 0], [-1, 0], [1, -1], [0, 1], [0, -1], [-1, 1]],
       "ball": "with_player",
       "face_movement": true
     },
     "sprint": {
+      "cost": 1,
       "requires": ["no_possession"],
       "self": [[2, -1], [2, -2], [2, 0], [1, 1], [0, 2]]
     },
     "pass": {
+      "cost": 1,
       "requires": ["possession"],
       "ball": [[2, 0], [2, -2], [2, -1], [0, 2], [1, 1]]
     },
     "lob": {
+      "cost": 1,
       "requires": ["possession"],
       "ball": [[3, -3], [0, 3], [2, 2], [4, -2], [4, 0]],
       "lofted": true
     },
     "pass and move": {
+      "cost": 1,
       "requires": ["possession"],
       "self": [2, 0],
       "ball": [[1, 2], [3, -2], [2, -2], [0, 2]]
     },
     "dribble": {
+      "cost": 1,
       "requires": ["possession"],
       "self": [[2, -1], [1, 1], [2, -2], [0, 2]],
       "ball": "with_player"
     },
     "backheel": {
+      "cost": 1,
       "requires": ["possession"],
       "ball": [[-1, -1], [-2, 1], [-2, 0], [-1, 0]],
       "lofted": true
     },
     "shoot": {
+      "cost": 1,
       "requires": ["possession"],
       "shoot": true
     },
     "turn": {
+      "cost": 1,
       "turn": true
     },
     "drop-kick": {
+      "cost": 1,
       "requires": ["possession", "goalkeeper", "in_own_box"],
       "ball": [[5, 0], [2, 3], [5, -3], [6, -2], [4, 2]],
       "lofted": true
     },
     "throw": {
+      "cost": 1,
       "requires": ["possession", "goalkeeper", "in_own_box"],
       "ball": [[1, 1], [2, -1], [3, -1], [2, 1], [2, -3], [-1, 3], [3, -2], [1, 2]]
     },
     "shove": {
+      "cost": 1,
       "shove": true,
       "face_movement": true
     },
     "turn and run": {
+      "cost": 1,
       "requires": ["possession"],
       "self": [-2, 0],
       "ball": "with_player",
       "turn": true
     },
     "cross": {
+      "cost": 1,
       "requires": ["possession"],
       "ball": [[-1, 3], [2, -3], [2, -4], [-2, 4]],
       "lofted": true
+    },
+    "tackle": {
+      "cost": 1,
+      "requires": ["no_possession"],
+      "self": [[1, 0], [-1, 0], [1, -1], [0, 1], [0, -1], [-1, 1]],
+      "face_movement": true,
+      "tackle": true
     }
-  },
-  "ACTIONS_PER_TURN": {
-    "home": 1,
-    "away": 1
   },
   "ACTION_PRESETS": {
     "original": ["sprint", "lob", "pass and move", "dribble", "backheel", "shove", "cross"]
@@ -175,8 +192,10 @@
   "FACING_HALF_WIDTH": 6,
   "FACING_TIP": 20,
   "FAINT_TEXT_COLOUR": [140, 140, 140],
+  "FIRST_POSSESSION_AP": 1,
   "FONT_NAME": "bahnschrift",
   "FONT_SIZE": 32,
+  "FREE_REPOSITION": "both",
   "FULLSCREEN": false,
   "FULL_TIME_PANEL_COLOUR": [240, 240, 240],
   "FULL_TIME_PANEL_SIZE": [440, 170],
@@ -369,7 +388,6 @@
   "RANKING_TEAMS": 100,
   "RANKING_TOP_RATING": 2000,
   "RANKING_WIN_SHARE": 0.5,
-  "RECEIVE_POSSESSION_ACTIONS": 1,
   "RED": [255, 0, 0],
   "REPLAY_FOLDER": "replays",
   "ROUTE_COLOUR": [255, 255, 255],
@@ -387,21 +405,27 @@
   "SHOW_GRID": false,
   "SPRITE_GOAL_ALPHA": 110,
   "SPRITE_SCALE": "auto",
-  "START_POSSESSION_ACTIONS": 1,
+  "START_AP_IN_POSSESSION": 2,
+  "START_AP_OUT_OF_POSSESSION": 1,
   "STEP_TARGET_COLOUR": [120, 230, 255],
   "STEP_TARGET_WIDTH": 3,
   "STRIPE_COLOUR": [228, 228, 228],
+  "TACKLE_ACTION_CHANCE": {
+    "front": 0.8,
+    "behind": 0.4
+  },
+  "TACKLE_AP": 1,
   "TACKLE_CHANCE": {
     "front": 0.8,
     "behind": 0.4
   },
-  "TACKLE_POSSESSION_ACTIONS": 1,
   "TAG_COLOURS": {
     "move": [140, 200, 255],
     "dribble": [120, 220, 160],
     "pass": [255, 220, 120],
     "lob": [255, 180, 110],
     "shoot": [255, 135, 135],
+    "tackle": [255, 150, 215],
     "shove": [200, 160, 255],
     "turn": [205, 205, 205]
   },
