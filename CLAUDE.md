@@ -226,7 +226,7 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
   (`TEAM_SHIRTS`, or `KEEPER_SHIRTS` for its goalkeeper), then the player's look (base, head, features, hair). The
   stack is flipped when they face left. Looks are saved in `INITIAL_SETUP`;
   missing parts are filled in at random, and so are missing shirt numbers.
-- **Draw order on the pitch:** the pitch picture, goal tints, shaded tiles, tile
+- **Draw order on the pitch:** the pitch picture, shaded tiles, tile
   highlights (selected tile last), destination previews then the hovered
   route's washes and threats, players (top row first), the ball (a carried ball
   at the shirt's `carry` offset, or (14, 18), mirrored when facing left), ball

@@ -407,7 +407,6 @@
     "3": 0.3
   },
   "SHOW_GRID": false,
-  "SPRITE_GOAL_ALPHA": 110,
   "SPRITE_SCALE": "auto",
   "START_AP_IN_POSSESSION": 6,
   "START_AP_OUT_OF_POSSESSION": 4,

@@ -64,7 +64,6 @@ internal static class SettingsDefaults
         ["SHOW_GRID"] = s => s.ShowGrid = true,
         ["TEAM_SHIRTS"] = s => s.TeamShirts = new() { Home = "test", Away = "test" },
         ["KEEPER_SHIRTS"] = s => s.KeeperShirts = new() { Home = "shirt3", Away = "shirt3" },
-        ["SPRITE_GOAL_ALPHA"] = s => s.SpriteGoalAlpha = 110,
         ["OUT_OF_HALF_SHADE"] = s => s.OutOfHalfShade = new(0, 0, 0, 110),
         ["PLAYER_NUMBER_COLOUR"] = s => s.PlayerNumberColour = new(255, 255, 255),
         ["PLAYER_NUMBER_SCALE"] = s => s.PlayerNumberScale = 0.55,

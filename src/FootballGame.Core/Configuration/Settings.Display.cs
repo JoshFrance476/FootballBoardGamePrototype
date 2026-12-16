@@ -53,9 +53,6 @@ public sealed partial class Settings
     public int? SpriteScale { get; set; }
     /// <summary>Draw the hex grid's lines on the pitch art.</summary>
     public bool ShowGrid { get; set; }
-    /// <summary>How strongly the goal tiles are tinted (0-255).</summary>
-    public int SpriteGoalAlpha { get; set; }
-
     // --- Animations (the Polish panel) ---
 
     /// <summary>Move the ball smoothly when it's passed.</summary>

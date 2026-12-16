@@ -124,15 +124,13 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
         sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord);
 
-    /// <summary>The art's pitch and its tile highlights: the field and grid, the goals, shaded tiles, and each
+    /// <summary>The art's pitch and its tile highlights: the field and grid, shaded tiles, and each
     /// marked tile, with the selected one last.</summary>
     private void DrawArtPitch(Board board, IReadOnlyList<(Hex Coord, TileBorder Border)> borders,
                               IReadOnlyCollection<Hex> shaded, Colour? shade)
     {
         var pitch = sprites.Pitch(settings.ShowGrid);
         painter.Picture(pitch.Texture, layout.Field, layout.ArtScale);
-        foreach (var (side, coord) in new[] { ("left", board.Goals.Left), ("right", board.Goals.Right) })
-            Highlight(coord, settings.GoalColours[side] with { Alpha = (byte)settings.SpriteGoalAlpha }, filled: true);
         foreach (var coord in shaded)
             ShadeTile(coord, shade!.Value);
         var selected = new List<Hex>();
