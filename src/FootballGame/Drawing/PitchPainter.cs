@@ -153,13 +153,32 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         HighlightAt(layout.CentrePixel(coord), colour, filled);
 
     /// <summary>Outlines use the smooth highlight marker, or the pixel-art one if there isn't a marker. The whole
-    /// hexagon is always the pixel-art one's, filled in: a marker needn't be a closed shape that can be filled.</summary>
+    /// hexagon is always the pixel-art one's, filled in: a marker needn't be a closed shape that can be filled.
+    ///
+    /// The tiles at the edges stick out past the white lines round the pitch, but highlights stop just inside them.</summary>
     private void HighlightAt(Point pixel, Colour colour, bool filled = false)
     {
         if (!filled && sprites.Marker("highlight", layout.ArtScale) is var (marker, tint))
-            marker.Draw(painter, pixel, 1, tint ? colour : null);
+            DrawInsideLines(marker, pixel, 1, tint ? colour : null);
         else
-            sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
+            DrawInsideLines(sprites.HighlightShape(filled), pixel, layout.ArtScale, colour);
+    }
+
+    private void DrawInsideLines(Sprite sprite, Point pixel, int scale, Colour? tint)
+    {
+        if (sprites.PitchLines is { } lines)
+        {
+            var (inside, art) = (lines.Inside, layout.ArtScale);
+            var allowed = new Rectangle(layout.Field.X + inside.X * art, layout.Field.Y + inside.Y * art, inside.Width * art, inside.Height * art);
+            // Clipping interrupts the drawing, so it's only for the ones that need it
+            if (!allowed.Contains(sprite.Covers(pixel, scale)))
+            {
+                using (painter.ClipPixels(allowed))
+                    sprite.Draw(painter, pixel, scale, tint);
+                return;
+            }
+        }
+        sprite.Draw(painter, pixel, scale, tint);
     }
 
     /// <summary>With the art: the players, goals and corner posts, the furthest back first so nearer ones overlap them, then the ball.

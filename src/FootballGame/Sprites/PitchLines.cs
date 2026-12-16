@@ -9,6 +9,9 @@ public readonly record struct PitchLines(double Left, double Right, double Top, 
 {
     /// <summary>Half way along the goal lines: the middle of the goals.</summary>
     public double Middle => (Top + Bottom) / 2;
+
+    /// <summary>The part of the field inside the lines, not counting the lines themselves, which are 1 pixel wide.</summary>
+    public Rectangle Inside => new((int)(Left + 0.5), (int)(Top + 0.5), (int)(Right - Left - 1), (int)(Bottom - Top - 1));
 }
 
 /// <summary>The ground that goals and corner posts stand on.</summary>

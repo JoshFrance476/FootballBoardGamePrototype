@@ -224,6 +224,8 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
 - **Filled highlights**, and outlines if there's no marker, are `ui/highlight.png`, tinted. "Filled" tints colour the
   inside too, found by a 4-way flood fill from the edges (a diagonal fill leaks
   through pixel-art outlines).
+- **Highlights stop just inside the white lines** round the pitch, outlines and filled ones, though the tiles at the edges
+  stick out past them. A cut outline is left open. The tiles can still be clicked all the way out.
 - **Players** are layered on one shared pivot: the team's shirt
   (`TEAM_SHIRTS`), then the player's look (base, head, features, hair). The
   stack is flipped when they face left. Looks are saved in `INITIAL_SETUP`;

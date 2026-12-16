@@ -21,5 +21,9 @@ public sealed record Sprite(Texture2D Texture, Point Pivot)
     /// stays crisp.</param>
     /// <param name="tint">For plain shapes: the colour to draw it in.</param>
     public void Draw(Painter painter, Point at, int scale, Colour? tint = null) =>
-        painter.Picture(Texture, new(at.X - Pivot.X * scale, at.Y - Pivot.Y * scale), scale, tint);
+        painter.Picture(Texture, Covers(at, scale).Location, scale, tint);
+
+    /// <summary>The pixels it covers when it's drawn there.</summary>
+    public Rectangle Covers(Point at, int scale) =>
+        new(at.X - Pivot.X * scale, at.Y - Pivot.Y * scale, Texture.Width * scale, Texture.Height * scale);
 }
