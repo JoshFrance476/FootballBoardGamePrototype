@@ -56,8 +56,9 @@ internal sealed class GameEffects : IDisposable
     {
         var painter = _app.Painter;
         painter.AfterPitch = !Layer.WantsPitch ? null
-            : pitch => Layer.DrawPitch(pitch.Area, new()
+            : pitch => Layer.DrawPitch(WithOverhang(pitch), new()
             {
+                Ground = pitch.Area,
                 ArtPixel = pitch.ArtScale, ArtCorner = pitch.Field,
                 Bend = pitch.Bend, Background = Background(painter),
             });
@@ -77,6 +78,10 @@ internal sealed class GameEffects : IDisposable
         _panel.Draw();
         painter.End();
     }
+
+    /// <summary>The pitch and what sticks up out of it, so a corner flag isn't cut in two where the effects stop.</summary>
+    private static Rectangle WithOverhang(PitchLayout pitch) =>
+        new(pitch.Area.X, pitch.Area.Y - pitch.Overhang, pitch.Area.Width, pitch.Area.Height + pitch.Overhang);
 
     private static Color Background(Painter painter)
     {

@@ -166,6 +166,8 @@ public sealed class TiltTests(RunningApp running)
                 Assert.Equal(background, pixels[(area.Top + down) * size.X + area.Right - 1 - across]);
             }
         }
+        // Above it too, where the effects reach up to cover the corner flags
+        Assert.Equal(background, pixels[(area.Top - 3) * size.X + area.Center.X]);
         // but they're on the pitch
         Assert.NotEqual(background, pixels[(area.Top + 5) * size.X + area.Center.X]);
     }, size: new(1920, 1080));

@@ -166,6 +166,9 @@
     "home": "human",
     "away": "ai"
   },
+  "CORNER_FLAG": 9.0,
+  "CORNER_HEIGHT": 16.0,
+  "CORNER_THICKNESS": 2.0,
   "DARK_GREY": [60, 60, 60],
   "DARK_MODE": true,
   "DARK_MODE_COLOURS": {

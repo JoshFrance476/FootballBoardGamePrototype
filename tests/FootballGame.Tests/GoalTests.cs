@@ -7,7 +7,7 @@ using Microsoft.Xna.Framework.Graphics;
 
 namespace FootballGame.Tests;
 
-/// <summary>The goals: where they stand, and what's in front of them.</summary>
+/// <summary>The goals and corner posts: where they stand, and what's in front of them.</summary>
 [Collection("app")]
 public sealed class GoalTests(RunningApp running)
 {
@@ -26,13 +26,16 @@ public sealed class GoalTests(RunningApp running)
     }
 
     private static GoalArt.Look Look(App app, bool left, bool near, Bend? bend = null, int scale = 2) =>
-        new(left, near, Size, app.Sprites.GoalLines!.Value, app.Sprites.PitchSize, scale, bend);
+        new(left, near, Size, new(app.Sprites.PitchLines!.Value, app.Sprites.PitchSize, scale, bend));
 
     private static bool IsPale(Color colour) => Math.Min(colour.R, Math.Min(colour.G, colour.B)) > 140;
 
     [Fact]
-    public void TheGoalLinesComeFromThePitchMarkings() => running.With(app =>
-        Assert.Equal(new GoalLines(17.5, 585.5, 178), app.Sprites.GoalLines));
+    public void TheLinesComeFromThePitchMarkings() => running.With(app =>
+    {
+        Assert.Equal(new PitchLines(17.5, 585.5, 13.5, 342.5), app.Sprites.PitchLines);
+        Assert.Equal(178, app.Sprites.PitchLines!.Value.Middle);
+    });
 
     [Theory]
     [InlineData(0, 0)]
@@ -45,10 +48,11 @@ public sealed class GoalTests(RunningApp running)
         foreach (bool left in new[] { true, false })
         {
             var look = Look(app, left, near: true, bend);
-            double depth = left ? look.Lines.Left : look.Field.X - look.Lines.Right;
+            var ground = look.Ground;
+            double depth = left ? ground.Lines.Left : ground.Field.X - ground.Lines.Right;
             foreach (double along in new[] { 0, 0.5, 1 })
             {
-                double y = (look.Lines.Middle + Size.Width * (along - 0.5)) * 2, x = left ? 0 : field.Width;
+                double y = (ground.Lines.Middle + Size.Width * (along - 0.5)) * 2, x = left ? 0 : field.Width;
                 if (bend is { } tilt)
                     (x, y) = tilt.ToScreen(x, y, field);
                 var net = GoalArt.PointOf(look, depth, along, 0);
@@ -93,12 +97,50 @@ public sealed class GoalTests(RunningApp running)
         }
     });
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.1)]
+    public void ACornerPostStandsOnEachCorner(double narrower) => running.With(app =>
+    {
+        var size = new CornerSize(16, 2, 9);
+        Bend? bend = narrower > 0 ? new Bend(narrower, 1) : null;
+        var ground = new Ground(app.Sprites.PitchLines!.Value, app.Sprites.PitchSize, 2, bend);
+        foreach (bool left in new[] { true, false })
+            foreach (bool near in new[] { true, false })
+            {
+                var look = new CornerArt.Look(left, near, size, ground);
+                Vector2 foot = CornerArt.PointOf(look, 0), top = CornerArt.PointOf(look, 16);
+                Assert.Equal(ground.PointOf(left ? 17.5 : 585.5, near ? 342.5 : 13.5, 0), foot);
+                Assert.Equal(foot.X, top.X, 3);
+                Assert.Equal(32, foot.Y - top.Y, 3);
+                var (texture, corner) = app.Sprites.CornerPosts.Get(look);
+                var pixels = new Color[texture.Width * texture.Height];
+                texture.GetData(pixels);
+                Color At(Vector2 point) => pixels[((int)point.Y - corner.Y) * texture.Width + (int)point.X - corner.X];
+                Assert.True(IsPale(At((foot + top) / 2)));
+                // The flag is always to the right
+                var flag = At(top + new Vector2(6, 6));
+                Assert.True(flag.R > 200 && flag.G < 60);
+                Assert.Equal(0, At(top + new Vector2(-4, 6)).A);
+            }
+    });
+
     [Fact]
-    public void ColouredHexesHaveNoGoals() => running.With(app =>
+    public void ACornerPostCanBeWithoutAFlag() => running.With(app =>
+    {
+        var ground = new Ground(app.Sprites.PitchLines!.Value, app.Sprites.PitchSize, 2, null);
+        var (texture, _) = app.Sprites.CornerPosts.Get(new(true, true, new(16, 2, 0), ground));
+        var pixels = new Color[texture.Width * texture.Height];
+        texture.GetData(pixels);
+        Assert.DoesNotContain(pixels, pixel => pixel.R > pixel.B + 40);
+    });
+
+    [Fact]
+    public void ColouredHexesHaveNeither() => running.With(app =>
     {
         app.Push(new GameScreen(app));
         var before = Picture(app);
-        app.Settings.GoalHeight = 40;
+        app.Settings.GoalHeight = app.Settings.CornerHeight = 40;
         Assert.Equal(before, Picture(app));
     }, settings => settings.UseSprites = false);
 

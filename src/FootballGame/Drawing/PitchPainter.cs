@@ -162,7 +162,7 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
     }
 
-    /// <summary>With the art: the players and goals, the furthest back first so nearer ones overlap them, then the ball.
+    /// <summary>With the art: the players, goals and corner posts, the furthest back first so nearer ones overlap them, then the ball.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
     public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null,
                             IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
@@ -186,13 +186,14 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         else if (ballAt.Moving is { } moving)
             standing.Add(new(sprites.Ball, layout.OnScreen(painter.View.ToPixels(Along(moving.From, moving.To, moving.Share))), BallFootRise, moving.Turns));
         painter.GroundDone(layout, standing);
-        // The goals go between the players: the far half of one behind its goalkeeper, and the near half in front
-        var goals = new Queue<(GoalArt.Picture Picture, double Foot)>(GoalHalves());
+        // These go between the players: the far half of a goal behind its goalkeeper, and the near half in front
+        var posts = new Queue<(DrawnPicture Picture, double Foot)>(Posts().OrderBy(post => post.Foot));
+        layout.Overhang = Math.Max(0, -posts.Select(post => post.Picture.Corner.Y).DefaultIfEmpty().Min());
         for (int i = 0; i <= standing.Count; i++)
         {
             // The ball comes after the players, and is never hidden
-            while (goals.TryPeek(out var goal) && (i >= players || standing[i].At.Y > goal.Foot))
-                painter.Picture(goals.Dequeue().Picture.Texture, layout.Field + goal.Picture.Corner);
+            while (posts.TryPeek(out var post) && (i >= players || standing[i].At.Y > post.Foot))
+                painter.Picture(posts.Dequeue().Picture.Texture, layout.Field + post.Picture.Corner);
             if (i == standing.Count)
                 break;
             var each = standing[i];
@@ -203,18 +204,22 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         }
     }
 
-    /// <summary>Both goals in halves, the far ones first, with how far down the screen each one's post is. Players further
-    /// down than that are in front of it.</summary>
-    private IEnumerable<(GoalArt.Picture Picture, double Foot)> GoalHalves()
+    /// <summary>Both goals, in halves, and the corner posts, with how far down the screen each one's post is. Players
+    /// further down than that are in front of it.</summary>
+    private IEnumerable<(DrawnPicture Picture, double Foot)> Posts()
     {
-        if (sprites.GoalLines is not { } lines)
+        if (sprites.PitchLines is not { } lines)
             yield break;
-        var size = new GoalSize(settings.GoalHeight, settings.GoalWidth, settings.GoalNetTop, settings.GoalThickness);
+        var ground = new Ground(lines, sprites.PitchSize, layout.ArtScale, layout.Bend);
+        var goal = new GoalSize(settings.GoalHeight, settings.GoalWidth, settings.GoalNetTop, settings.GoalThickness);
+        var corner = new CornerSize(settings.CornerHeight, settings.CornerThickness, settings.CornerFlag);
         foreach (bool near in new[] { false, true })
             foreach (bool left in new[] { true, false })
             {
-                var look = new GoalArt.Look(left, near, size, lines, sprites.PitchSize, layout.ArtScale, layout.Bend);
-                yield return (sprites.Goals.Get(look), layout.Field.Y + GoalArt.PointOf(look, 0, near ? 1 : 0, 0).Y);
+                var half = new GoalArt.Look(left, near, goal, ground);
+                yield return (sprites.Goals.Get(half), layout.Field.Y + GoalArt.PointOf(half, 0, near ? 1 : 0, 0).Y);
+                var post = new CornerArt.Look(left, near, corner, ground);
+                yield return (sprites.CornerPosts.Get(post), layout.Field.Y + CornerArt.PointOf(post, 0).Y);
             }
     }
 

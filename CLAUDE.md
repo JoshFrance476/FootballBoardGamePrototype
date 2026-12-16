@@ -113,7 +113,7 @@ What they check:
   and the AI stopping while the match is paused.
 - **Animations** (`MatchAnimationTests`): the ball and players moving, which moves animate, and the Polish panel.
 - **The tilted pitch** (`TiltTests`): its picture, what stands on it and clicks agree, and when it's flat.
-- **The goals** (`GoalTests`): where they stand, the goalkeeper between their halves, and which pitches have them.
+- **The goals and corner posts** (`GoalTests`): where they stand, the goalkeeper between their halves, and which pitches have them.
 - **Action points** (`ActionPointTests`): costs, starting points, gains, free repositions, and the AI keeping to them.
 - **Tackle actions** (`TackleActionTests`): when they can be used, their chances, and the AI using them.
 - **Ranking:** rounding, and when the ladder needs a reset.
@@ -234,9 +234,12 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
   - Their sizes are the `GOAL_` settings, in the art's pixels, with sliders on the Polish panel.
   - Only their places on the ground are tilted, so the posts are always upright.
   - Each goal is in two halves, so its goalkeeper is in front of the far one and behind the near one.
+- **Corner posts** (`CornerArt`) work the same way: smooth lines, upright, on every pitch drawn with the art, no shadows.
+  They're white with a still red pennant that always points right. Their sizes are the `CORNER_` settings. `Ground`
+  works out where things stand on the tilted pitch, for these and the goals.
 - **Draw order on the pitch:** the pitch picture, goal tints, shaded tiles, tile
   highlights (selected tile last), destination previews then the hovered
-  route's washes and threats, players and the goals' halves (furthest up the screen first), the ball (a carried ball
+  route's washes and threats, players, the goals' halves and corner posts (furthest up the screen first), the ball (a carried ball
   at the shirt's `carry` offset, or (14, 18), mirrored when facing left), ball
   previews, UI. Tile highlights go *under* the players.
 - Shirt numbers and facing triangles are only drawn in coloured-hex mode.
@@ -274,7 +277,8 @@ off, and while they're off the game draws straight to the window, exactly as it 
   - It's an effect on the ground, used before the shadows. The pitch and its highlights are drawn flat, then bent.
     Anything drawn after `GroundDone` has to go through `PitchLayout.OnScreen`, and clicks are bent back in `CoordAt`.
   - The space beside the tilted pitch is painted over with the plain background (`BesidePitch`), so the pitch's
-    effects don't show there. Players who stick out over the edge keep them.
+    effects don't show there. Players who stick out over the edge keep them, and so do the corner flags, which can
+    stick up past the top (`PitchLayout.Overhang`).
   - `Bend` has the sums, and `Tilt.fx` does the same ones. Change them together.
   - A screen's pitch is tilted if it gives its `PitchLayout` `App.Bend`. Coloured hexes are always flat.
 - **For lights later,** `Scene.Objects` already says what's on the pitch and where.
@@ -282,7 +286,7 @@ off, and while they're off the game draws straight to the window, exactly as it 
 
 ## Animations (the Polish panel)
 
-F8 shows a panel to adjust the animations, and the goals' sizes (see Sprites). They're part of the game, not effects, so what it changes are
+F8 shows a panel to adjust the animations, and the sizes of the goals and corner posts (see Sprites). They're part of the game, not effects, so what it changes are
 settings in `settings.json` (`SettingsEditing.PolishSettings`). The main menu's Save and Reload cover them, like the
 other settings the menus edit, but replays don't store them.
 

@@ -89,6 +89,9 @@ internal static class SettingsDefaults
         ["GOAL_WIDTH"] = s => s.GoalWidth = 41.5,
         ["GOAL_NET_TOP"] = s => s.GoalNetTop = 6,
         ["GOAL_THICKNESS"] = s => s.GoalThickness = 3.2,
+        ["CORNER_HEIGHT"] = s => s.CornerHeight = 16,
+        ["CORNER_THICKNESS"] = s => s.CornerThickness = 2,
+        ["CORNER_FLAG"] = s => s.CornerFlag = 9,
         ["PREVIEW_TARGET_COLOUR"] = s => s.PreviewTargetColour = new(215, 215, 215),
     };
 

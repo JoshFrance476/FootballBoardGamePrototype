@@ -18,6 +18,10 @@ public sealed record Scene
     /// <summary>How the ground is bent. Null = it's flat. Only the pitch's effects are told.</summary>
     public Bend? Bend { get; init; }
 
+    /// <summary>Where the pitch is in the picture, if the picture's bigger because things on the pitch stick out over
+    /// its edge. Null = it's all of it.</summary>
+    public Rectangle? Ground { get; init; }
+
     /// <summary>The colour beside the pitch.</summary>
     public Color Background { get; init; } = Color.Black;
 

@@ -99,6 +99,9 @@ public sealed class PitchLayout
         return new((int)Math.Round(x), (int)Math.Round(y));
     }
 
+    /// <summary>How far corner posts and goals stick up past the top of the pitch, in pixels, once they've been drawn.</summary>
+    public int Overhang { get; set; }
+
     /// <summary>From the centre of a tile to its corners, in layout units.</summary>
     public double HexSize { get; }
 

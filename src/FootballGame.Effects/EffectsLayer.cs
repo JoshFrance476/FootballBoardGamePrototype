@@ -83,7 +83,7 @@ public sealed class EffectsLayer : IDisposable
 
     /// <summary>Use the pitch's effects on what's been drawn so far. Call it while the game is drawing its frame, once
     /// the pitch is finished, and with nothing waiting to be drawn.</summary>
-    /// <param name="area">Where the pitch is, in the window's pixels.</param>
+    /// <param name="area">Where the pitch is, in the window's pixels, and anything sticking out of it.</param>
     /// <param name="scene">What the effects can know, with positions in the window's pixels.</param>
     public void DrawPitch(Rectangle area, Scene scene) => DrawPart(Stage.Pitch, area, scene);
 
@@ -109,6 +109,7 @@ public sealed class EffectsLayer : IDisposable
         scene = scene with
         {
             ArtCorner = scene.ArtCorner - area.Location, WindowHeight = frame.Height,
+            Ground = scene.Ground is { } place ? new(place.Location - area.Location, place.Size) : null,
             Objects = [.. scene.Objects.Select(thing => thing with
             {
                 Area = new(thing.Area.Location - area.Location, thing.Area.Size), Ground = thing.Ground - area.Location,
@@ -116,8 +117,9 @@ public sealed class EffectsLayer : IDisposable
         };
         Run(effects, pitch, scene, changed, _pitchEven, _pitchOdd);
         Copy(changed, new(Point.Zero, size), frame, area);
-        if (scene.Bend is { } bend)
-            _beside.Draw(_batch, pitch, area, bend, scene.Background, everything: stage == Stage.Ground);
+        var ground = scene.Ground ?? new(Point.Zero, size);
+        if (scene.Bend != null || ground.Size != size)
+            _beside.Draw(_batch, pitch, area, ground, scene.Bend ?? default, scene.Background, everything: stage == Stage.Ground);
     }
 
     /// <summary>When in the frame an effect is used.</summary>
