@@ -79,10 +79,25 @@ public sealed class Painter : IDisposable
     }
 
     /// <summary>Only draw inside this rect from now on. Null = anywhere.</summary>
-    public void Clip(Rectangle? rect)
+    public void Clip(Rectangle? rect) => SetClip(rect is { } area ? View.ToPixels(area) : null);
+
+    /// <summary>Only draw inside this rect, which is already in pixels, until the result is disposed.</summary>
+    public RestoreClip ClipPixels(Rectangle rect)
+    {
+        var restore = new RestoreClip(this, _clip);
+        SetClip(_clip is { } outer ? Rectangle.Intersect(outer, rect) : rect);
+        return restore;
+    }
+
+    public readonly struct RestoreClip(Painter painter, Rectangle? clip) : IDisposable
+    {
+        public void Dispose() => painter.SetClip(clip);
+    }
+
+    private void SetClip(Rectangle? pixels)
     {
         _batch.End();       // what's been drawn so far used the old clip
-        _clip = rect is { } area ? View.ToPixels(area) : null;
+        _clip = pixels;
         StartBatch();
     }
 

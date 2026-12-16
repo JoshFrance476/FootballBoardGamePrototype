@@ -15,6 +15,7 @@ public sealed class EffectsLayer : IDisposable
     private readonly SpriteBatch _batch;
     private readonly Canvas _frame, _even, _odd;
     private readonly Canvas _pitch, _pitchEven, _pitchOdd, _pitchChanged;
+    private readonly BesidePitch _beside;
     private bool _drawing;      // the game is drawing its frame on _frame
 
     public EffectsLayer(GraphicsDevice device)
@@ -24,13 +25,21 @@ public sealed class EffectsLayer : IDisposable
         // The frame has to keep what's on it while the pitch's effects are worked out
         (_frame, _even, _odd) = (new(device, keeps: true), new(device), new(device));
         (_pitch, _pitchEven, _pitchOdd, _pitchChanged) = (new(device), new(device), new(device), new(device));
-        Effects = [new Shadows(device), new Smoothing(device), new Crt(device), new Glow(device)];
+        _beside = new(device);
+        Effects = [Tilt = new(device), new Shadows(device), new Smoothing(device), new Crt(device), new Glow(device)];
     }
 
     /// <summary>The switch for all of it.</summary>
     public bool On { get; set; }
 
-    /// <summary>Every effect, in the order they're used: smoothing comes first, so it doesn't blur the scanlines.</summary>
+    /// <summary>The one the game has to know about, as what stands on the ground has to move with it.</summary>
+    public Tilt Tilt { get; }
+
+    /// <summary>How the ground is bent now. Null = it's flat.</summary>
+    public Bend? Bend => On ? Tilt.Bend : null;
+
+    /// <summary>Every effect, in the order they're used: the ground is tilted before shadows fall on it, and smoothing
+    /// comes before the scanlines, so it doesn't blur them.</summary>
     public IReadOnlyList<ScreenEffect> Effects { get; }
 
     /// <summary>Draw a frame.</summary>
@@ -74,7 +83,7 @@ public sealed class EffectsLayer : IDisposable
 
     /// <summary>Use the pitch's effects on what's been drawn so far. Call it while the game is drawing its frame, once
     /// the pitch is finished, and with nothing waiting to be drawn.</summary>
-    /// <param name="area">Where the pitch is, in the window's pixels.</param>
+    /// <param name="area">Where the pitch is, in the window's pixels, and anything sticking out of it.</param>
     /// <param name="scene">What the effects can know, with positions in the window's pixels.</param>
     public void DrawPitch(Rectangle area, Scene scene) => DrawPart(Stage.Pitch, area, scene);
 
@@ -100,6 +109,7 @@ public sealed class EffectsLayer : IDisposable
         scene = scene with
         {
             ArtCorner = scene.ArtCorner - area.Location, WindowHeight = frame.Height,
+            Ground = scene.Ground is { } place ? new(place.Location - area.Location, place.Size) : null,
             Objects = [.. scene.Objects.Select(thing => thing with
             {
                 Area = new(thing.Area.Location - area.Location, thing.Area.Size), Ground = thing.Ground - area.Location,
@@ -107,6 +117,9 @@ public sealed class EffectsLayer : IDisposable
         };
         Run(effects, pitch, scene, changed, _pitchEven, _pitchOdd);
         Copy(changed, new(Point.Zero, size), frame, area);
+        var ground = scene.Ground ?? new(Point.Zero, size);
+        if (scene.Bend != null || ground.Size != size)
+            _beside.Draw(_batch, pitch, area, ground, scene.Bend ?? default, scene.Background, everything: stage == Stage.Ground);
     }
 
     /// <summary>When in the frame an effect is used.</summary>
@@ -141,6 +154,7 @@ public sealed class EffectsLayer : IDisposable
     {
         foreach (var effect in Effects)
             effect.Dispose();
+        _beside.Dispose();
         _frame.Dispose();
         _even.Dispose();
         _odd.Dispose();

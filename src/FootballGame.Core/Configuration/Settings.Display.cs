@@ -67,6 +67,24 @@ public sealed partial class Settings
     /// <summary>How fast, in tiles a second. It's the same all the way.</summary>
     public double PlayerMoveSpeed { get; set; }
 
+    // --- The goals and corner posts (the Polish panel) ---
+    // In the art's pixels. A player is about 46 high.
+
+    /// <summary>How high the bar is.</summary>
+    public double GoalHeight { get; set; }
+    /// <summary>From one post to the other.</summary>
+    public double GoalWidth { get; set; }
+    /// <summary>How far the net goes straight back from the bar before it slopes down to the edge of the grass.</summary>
+    public double GoalNetTop { get; set; }
+    /// <summary>How thick the posts and bar are.</summary>
+    public double GoalThickness { get; set; }
+
+    /// <summary>How high the corner posts are.</summary>
+    public double CornerHeight { get; set; }
+    public double CornerThickness { get; set; }
+    /// <summary>How long their flags are. 0 = they don't have any.</summary>
+    public double CornerFlag { get; set; }
+
     // --- Coloured hexes ---
 
     /// <summary>Centre-to-corner radius of each hex (smaller if the pitch wouldn't fit).</summary>

@@ -93,7 +93,7 @@ public class GameScreen : Screen
         var canvas = App.Painter.Size;
         var (art, ui) = Sizes.PickMatchScales(Settings, App.Sprites, canvas);
         var sizes = Sizes.ForMatch(Settings, canvas, ui);
-        var layout = new PitchLayout(Settings, App.Sprites, View.Pixels, sizes, artScale: art);
+        var layout = new PitchLayout(Settings, App.Sprites, View.Pixels, sizes, artScale: art, bend: App.Bend);
         return new(App.Painter, Settings, sizes, new PitchPainter(App.Painter, Settings, App.Sprites, layout));
     }
 

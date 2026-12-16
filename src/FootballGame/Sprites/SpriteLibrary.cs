@@ -117,6 +117,35 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
     /// <summary>The size of the pitch art, unscaled.</summary>
     public Point PitchSize => new(Original(Field).Art.Width, Original(Field).Art.Height);
 
+    // --- Goals and corner posts ---
+
+    /// <summary>The goals, which are drawn by code.</summary>
+    internal DrawnPictures<GoalArt.Look> Goals { get; } = new(device, GoalArt.Draw);
+
+    /// <summary>The corner posts, which are too.</summary>
+    internal DrawnPictures<CornerArt.Look> CornerPosts { get; } = new(device, CornerArt.Draw);
+
+    /// <summary>Where the outside lines of the pitch markings are. Null if there aren't any markings.</summary>
+    internal PitchLines? PitchLines
+    {
+        get
+        {
+            if (_lookedForLines || !Exists(Overlay))
+                return _pitchLines;
+            _lookedForLines = true;
+            var (art, pivot) = Original(Overlay);
+            var columns = Enumerable.Range(0, art.Width).Where(x => Enumerable.Range(0, art.Height).Any(y => art.IsDrawn(x, y))).ToList();
+            var rows = Enumerable.Range(0, art.Height).Where(y => Enumerable.Range(0, art.Width).Any(x => art.IsDrawn(x, y))).ToList();
+            if (columns.Count == 0)
+                return null;
+            var corner = Original(Field).Pivot - pivot;
+            return _pitchLines = new(corner.X + columns[0] + 0.5, corner.X + columns[^1] + 0.5,
+                                     corner.Y + rows[0] + 0.5, corner.Y + rows[^1] + 0.5);
+        }
+    }
+    private PitchLines? _pitchLines;
+    private bool _lookedForLines;
+
     // --- Markers ---
 
     /// <summary>Something marking a tile that isn't pixel art: a big picture from the markers folder, shrunk smoothly to
@@ -204,6 +233,8 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
 
     public void Dispose()
     {
+        Goals.Dispose();
+        CornerPosts.Dispose();
         foreach (var sprite in _sprites.Values)
             sprite.Texture.Dispose();
         _sprites.Clear();

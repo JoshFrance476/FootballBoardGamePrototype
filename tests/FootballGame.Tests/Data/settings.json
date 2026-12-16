@@ -166,6 +166,9 @@
     "home": "human",
     "away": "ai"
   },
+  "CORNER_FLAG": 9.0,
+  "CORNER_HEIGHT": 16.0,
+  "CORNER_THICKNESS": 2.0,
   "DARK_GREY": [60, 60, 60],
   "DARK_MODE": true,
   "DARK_MODE_COLOURS": {
@@ -204,6 +207,10 @@
     "left": [130, 160, 255],
     "right": [255, 140, 140]
   },
+  "GOAL_HEIGHT": 22.5,
+  "GOAL_NET_TOP": 6.0,
+  "GOAL_THICKNESS": 3.2,
+  "GOAL_WIDTH": 41.5,
   "HEX_GAP": 4,
   "HEX_SIZE": 30,
   "HIGHLIGHT_ROW_COLOUR": [255, 236, 160],

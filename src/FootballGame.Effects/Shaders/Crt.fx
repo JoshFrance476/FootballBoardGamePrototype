@@ -3,6 +3,8 @@
 sampler2D Picture : register(s0);
 
 float2 Size;            // of the picture, in pixels
+float2 Middle;          // of the part with darker corners, in pixels
+float2 Reach;           // from there to its edges
 float LineSize;         // how many pixels high each line is
 float LineStart;        // where a line starts, so they match the rows of the art
 
@@ -28,7 +30,7 @@ float4 Main(float4 position : SV_POSITION, float4 tint : COLOR0, float2 at : TEX
     float3 mask = stripe < 0.5 ? float3(1, 0, 0) : stripe < 1.5 ? float3(0, 1, 0) : float3(0, 0, 1);
     colour *= lerp(float3(1, 1, 1), mask, Mask);
 
-    float2 fromCentre = at * 2 - 1;
+    float2 fromCentre = (at * Size - Middle) / Reach;
     colour *= 1 - Corners * smoothstep(0.5, 2, dot(fromCentre, fromCentre));
 
     return float4(sqrt(saturate(colour * Brightness)), 1);

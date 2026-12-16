@@ -121,8 +121,9 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     private Spot WhereIs(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
         sliding?.TryGetValue(coord, out var way) == true ? Along(way.From, way.To, way.Share) : Centre(coord);
 
-    private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) =>
-        sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord);
+    /// <summary>The same in pixels, on the bent pitch if it's bent: where to draw what stands on it.</summary>
+    private Point PixelOf(Hex coord, IReadOnlyDictionary<Hex, OnTheWay>? sliding) => layout.OnScreen(
+        sliding?.ContainsKey(coord) == true ? painter.View.ToPixels(WhereIs(coord, sliding)) : layout.CentrePixel(coord));
 
     /// <summary>The art's pitch and its tile highlights: the field and grid, shaded tiles, and each
     /// marked tile, with the selected one last.</summary>
@@ -150,16 +151,35 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
         HighlightAt(layout.CentrePixel(coord), colour, filled);
 
     /// <summary>Outlines use the smooth highlight marker, or the pixel-art one if there isn't a marker. The whole
-    /// hexagon is always the pixel-art one's, filled in: a marker needn't be a closed shape that can be filled.</summary>
+    /// hexagon is always the pixel-art one's, filled in: a marker needn't be a closed shape that can be filled.
+    ///
+    /// The tiles at the edges stick out past the white lines round the pitch, but highlights stop just inside them.</summary>
     private void HighlightAt(Point pixel, Colour colour, bool filled = false)
     {
         if (!filled && sprites.Marker("highlight", layout.ArtScale) is var (marker, tint))
-            marker.Draw(painter, pixel, 1, tint ? colour : null);
+            DrawInsideLines(marker, pixel, 1, tint ? colour : null);
         else
-            sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
+            DrawInsideLines(sprites.HighlightShape(filled), pixel, layout.ArtScale, colour);
     }
 
-    /// <summary>With the art: the players, top row first so lower ones overlap the ones above, then the ball.
+    private void DrawInsideLines(Sprite sprite, Point pixel, int scale, Colour? tint)
+    {
+        if (sprites.PitchLines is { } lines)
+        {
+            var (inside, art) = (lines.Inside, layout.ArtScale);
+            var allowed = new Rectangle(layout.Field.X + inside.X * art, layout.Field.Y + inside.Y * art, inside.Width * art, inside.Height * art);
+            // Clipping interrupts the drawing, so it's only for the ones that need it
+            if (!allowed.Contains(sprite.Covers(pixel, scale)))
+            {
+                using (painter.ClipPixels(allowed))
+                    sprite.Draw(painter, pixel, scale, tint);
+                return;
+            }
+        }
+        sprite.Draw(painter, pixel, scale, tint);
+    }
+
+    /// <summary>With the art: the players, goals and corner posts, the furthest back first so nearer ones overlap them, then the ball.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
     public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null,
                             IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
@@ -176,17 +196,48 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             standing.Add(new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt),
                              pixel, PlayerFootRise));
         }
+        int players = standing.Count;
         var ballAt = ball ?? BallAt.Board;
         if (ballAt.Find(board) is { } at)
             standing.Add(new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise));
         else if (ballAt.Moving is { } moving)
-            standing.Add(new(sprites.Ball, painter.View.ToPixels(Along(moving.From, moving.To, moving.Share)), BallFootRise, moving.Turns));
+            standing.Add(new(sprites.Ball, layout.OnScreen(painter.View.ToPixels(Along(moving.From, moving.To, moving.Share))), BallFootRise, moving.Turns));
         painter.GroundDone(layout, standing);
-        foreach (var each in standing)
+        // These go between the players: the far half of a goal behind its goalkeeper, and the near half in front
+        var posts = new Queue<(DrawnPicture Picture, double Foot)>(Posts().OrderBy(post => post.Foot));
+        layout.Overhang = Math.Max(0, -posts.Select(post => post.Picture.Corner.Y).DefaultIfEmpty().Min());
+        for (int i = 0; i <= standing.Count; i++)
+        {
+            // The ball comes after the players, and is never hidden
+            while (posts.TryPeek(out var post) && (i >= players || standing[i].At.Y > post.Foot))
+                painter.Picture(posts.Dequeue().Picture.Texture, layout.Field + post.Picture.Corner);
+            if (i == standing.Count)
+                break;
+            var each = standing[i];
             if (each.Turns == 0)
                 each.Sprite.Draw(painter, each.At, layout.ArtScale);
             else
                 painter.Turned(each.Sprite, each.At, layout.ArtScale, each.Turns);
+        }
+    }
+
+    /// <summary>Both goals, in halves, and the corner posts, with how far down the screen each one's post is. Players
+    /// further down than that are in front of it.</summary>
+    private IEnumerable<(DrawnPicture Picture, double Foot)> Posts()
+    {
+        if (sprites.PitchLines is not { } lines)
+            yield break;
+        var ground = new Ground(lines, sprites.PitchSize, layout.ArtScale, layout.Bend);
+        var goal = new GoalSize(settings.GoalHeight, settings.GoalWidth, settings.GoalNetTop, settings.GoalThickness);
+        var corner = new CornerSize(settings.CornerHeight, settings.CornerThickness, settings.CornerFlag);
+        foreach (bool near in new[] { false, true })
+            foreach (bool left in new[] { true, false })
+            {
+                var half = new GoalArt.Look(left, near, goal, ground);
+                yield return (sprites.Goals.Get(half), layout.Field.Y + GoalArt.PointOf(half, 0, near ? 1 : 0, 0).Y);
+                var post = new CornerArt.Look(left, near, corner, ground);
+                yield return (sprites.CornerPosts.Get(post), layout.Field.Y + CornerArt.PointOf(post, 0).Y);
+            }
     }
 
     /// <summary>Wash a see-through colour over a tile.</summary>
@@ -389,7 +440,11 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     public void DrawBallPreviews(Game game)
     {
         foreach (var coord in game.PreviewOptions.Values.Select(outcome => outcome.BallTo).OfType<Hex>().Distinct())
-            painter.Circle(settings.BallColour, Centre(coord), Scaled(settings.BallRadius), settings.PreviewBallWidth);
+        {
+            // These go over the players, so after the pitch is bent
+            var centre = layout.Bend == null ? Centre(coord) : painter.View.FromPixels(layout.OnScreen(layout.CentrePixel(coord)));
+            painter.Circle(settings.BallColour, centre, Scaled(settings.BallRadius), settings.PreviewBallWidth);
+        }
     }
 
     /// <summary>Where the hovered move goes (Game.FindHoverRoute): the tiles the player's route crosses and

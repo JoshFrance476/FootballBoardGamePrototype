@@ -24,6 +24,11 @@ public sealed class Crt(GraphicsDevice device) : ScreenEffect("CRT")
     {
         int line = _lineSize.Value == 1 ? Math.Max(2, scene.ArtPixel) : (int)_lineSize.Value;
         Set("Size", new Vector2(picture.Width, picture.Height));
+        // The corners are the pitch's, even if something sticks out of it
+        var ground = scene.Ground ?? picture.Bounds;
+        var reach = ground.Size.ToVector2() / 2;
+        Set("Middle", ground.Location.ToVector2() + reach);
+        Set("Reach", reach);
         Set("LineSize", line);
         Set("LineStart", scene.ArtCorner.Y % line);
         Set("Scanlines", (float)_scanlines.Value);

@@ -38,7 +38,7 @@ public abstract class ScreenEffect(string name, bool startsOn = true) : IDisposa
     }
 
     /// <summary>Read a compiled shader from inside this .dll.</summary>
-    protected static Effect LoadShader(GraphicsDevice device, string name)
+    protected internal static Effect LoadShader(GraphicsDevice device, string name)
     {
         using var file = typeof(ScreenEffect).Assembly.GetManifestResourceStream(name + ".mgfx")
             ?? throw new InvalidOperationException($"The {name} shader isn't in the effects .dll");
