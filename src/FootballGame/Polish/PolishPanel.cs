@@ -6,7 +6,7 @@ using Microsoft.Xna.Framework;
 
 namespace FootballGame;
 
-/// <summary>Sliders for the game's animations, over the game, which carries on underneath. F8 shows and hides it. It
+/// <summary>Sliders for the game's animations and the goals' sizes, over the game, which carries on underneath. F8 shows and hides it. It
 /// works like the effects' panel, but what it changes are ordinary settings, which the main
 /// menu's Save writes to settings.json and its Reload puts back.</summary>
 internal sealed class PolishPanel
@@ -54,6 +54,14 @@ internal sealed class PolishPanel
         y += 12;
         Section("Player movement", () => settings.PlayerMoveAnimation, on => settings.PlayerMoveAnimation = on);
         Slide("Speed", () => settings.PlayerMoveSpeed, value => settings.PlayerMoveSpeed = value, 1, 20, 0.5, " tiles/s");
+        y += 12;
+        Label("Goals", heading: true);
+        y += Row + 4;
+        // In the art's pixels
+        Slide("Height", () => settings.GoalHeight, value => settings.GoalHeight = value, 10, 60, 0.5, "");
+        Slide("Width", () => settings.GoalWidth, value => settings.GoalWidth = value, 20, 60, 0.5, "");
+        Slide("Net top", () => settings.GoalNetTop, value => settings.GoalNetTop = value, 0, 16, 0.5, "");
+        Slide("Thickness", () => settings.GoalThickness, value => settings.GoalThickness = value, 1, 6, 0.1, "");
 
         y += 6;
         _messageAt = new(left, y + 8);

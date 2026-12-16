@@ -162,7 +162,7 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             sprites.HighlightShape(filled).Draw(painter, pixel, layout.ArtScale, colour);
     }
 
-    /// <summary>With the art: the players, top row first so lower ones overlap the ones above, then the ball.
+    /// <summary>With the art: the players and goals, the furthest back first so nearer ones overlap them, then the ball.
     /// (Coloured hexes have them drawn by DrawBoard.)</summary>
     public void DrawPlayers(Board board, Hex? hidden = null, BallAt? ball = null,
                             IReadOnlyDictionary<Hex, OnTheWay>? sliding = null)
@@ -179,17 +179,43 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
             standing.Add(new(PlayerSprite(player.Team, player.Facing, player.Look, player.Shirt),
                              pixel, PlayerFootRise));
         }
+        int players = standing.Count;
         var ballAt = ball ?? BallAt.Board;
         if (ballAt.Find(board) is { } at)
             standing.Add(new(sprites.Ball, BallPixel(at, board, sliding), BallFootRise));
         else if (ballAt.Moving is { } moving)
             standing.Add(new(sprites.Ball, layout.OnScreen(painter.View.ToPixels(Along(moving.From, moving.To, moving.Share))), BallFootRise, moving.Turns));
         painter.GroundDone(layout, standing);
-        foreach (var each in standing)
+        // The goals go between the players: the far half of one behind its goalkeeper, and the near half in front
+        var goals = new Queue<(GoalArt.Picture Picture, double Foot)>(GoalHalves());
+        for (int i = 0; i <= standing.Count; i++)
+        {
+            // The ball comes after the players, and is never hidden
+            while (goals.TryPeek(out var goal) && (i >= players || standing[i].At.Y > goal.Foot))
+                painter.Picture(goals.Dequeue().Picture.Texture, layout.Field + goal.Picture.Corner);
+            if (i == standing.Count)
+                break;
+            var each = standing[i];
             if (each.Turns == 0)
                 each.Sprite.Draw(painter, each.At, layout.ArtScale);
             else
                 painter.Turned(each.Sprite, each.At, layout.ArtScale, each.Turns);
+        }
+    }
+
+    /// <summary>Both goals in halves, the far ones first, with how far down the screen each one's post is. Players further
+    /// down than that are in front of it.</summary>
+    private IEnumerable<(GoalArt.Picture Picture, double Foot)> GoalHalves()
+    {
+        if (sprites.GoalLines is not { } lines)
+            yield break;
+        var size = new GoalSize(settings.GoalHeight, settings.GoalWidth, settings.GoalNetTop, settings.GoalThickness);
+        foreach (bool near in new[] { false, true })
+            foreach (bool left in new[] { true, false })
+            {
+                var look = new GoalArt.Look(left, near, size, lines, sprites.PitchSize, layout.ArtScale, layout.Bend);
+                yield return (sprites.Goals.Get(look), layout.Field.Y + GoalArt.PointOf(look, 0, near ? 1 : 0, 0).Y);
+            }
     }
 
     /// <summary>Wash a see-through colour over a tile.</summary>

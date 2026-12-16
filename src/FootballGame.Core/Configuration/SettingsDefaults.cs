@@ -85,6 +85,10 @@ internal static class SettingsDefaults
         ["BALL_PASS_SPIN"] = s => s.BallPassSpin = 0.5,
         ["PLAYER_MOVE_ANIMATION"] = s => s.PlayerMoveAnimation = false,
         ["PLAYER_MOVE_SPEED"] = s => s.PlayerMoveSpeed = 6,
+        ["GOAL_HEIGHT"] = s => s.GoalHeight = 22.5,
+        ["GOAL_WIDTH"] = s => s.GoalWidth = 41.5,
+        ["GOAL_NET_TOP"] = s => s.GoalNetTop = 6,
+        ["GOAL_THICKNESS"] = s => s.GoalThickness = 3.2,
         ["PREVIEW_TARGET_COLOUR"] = s => s.PreviewTargetColour = new(215, 215, 215),
     };
 

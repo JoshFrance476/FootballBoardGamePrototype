@@ -122,6 +122,12 @@ public static class SettingsValidation
             throw Wrong("PLAYER_MOVE_SPEED must be a number above 0, up to 1000");
         if (settings.BallPassSpin is not (>= 0 and <= 100))
             throw Wrong("BALL_PASS_SPIN must be a number from 0 to 100");
+        foreach (var (name, size) in new[] { ("GOAL_HEIGHT", settings.GoalHeight), ("GOAL_WIDTH", settings.GoalWidth),
+                                             ("GOAL_THICKNESS", settings.GoalThickness) })
+            if (size is not (> 0 and <= 200))
+                throw Wrong($"{name} must be a number above 0, up to 200");
+        if (settings.GoalNetTop is not (>= 0 and <= 200))
+            throw Wrong("GOAL_NET_TOP must be a number from 0 to 200");
         foreach (string name in settings.DarkModeColours.Keys)
             if (!SettingsFile.IsColour(name))
                 throw Wrong($"DARK_MODE_COLOURS: there's no colour called {name} in the settings");

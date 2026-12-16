@@ -117,6 +117,32 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
     /// <summary>The size of the pitch art, unscaled.</summary>
     public Point PitchSize => new(Original(Field).Art.Width, Original(Field).Art.Height);
 
+    // --- Goals ---
+
+    /// <summary>The goals, which are drawn by code.</summary>
+    internal GoalArt Goals { get; } = new(device);
+
+    /// <summary>Where the goal lines are: the two ends of the pitch markings. Null if there aren't any markings.</summary>
+    internal GoalLines? GoalLines
+    {
+        get
+        {
+            if (_lookedForLines || !Exists(Overlay))
+                return _goalLines;
+            _lookedForLines = true;
+            var (art, pivot) = Original(Overlay);
+            var columns = Enumerable.Range(0, art.Width).Where(x => Enumerable.Range(0, art.Height).Any(y => art.IsDrawn(x, y))).ToList();
+            var rows = Enumerable.Range(0, art.Height).Where(y => Enumerable.Range(0, art.Width).Any(x => art.IsDrawn(x, y))).ToList();
+            if (columns.Count == 0)
+                return null;
+            var corner = Original(Field).Pivot - pivot;
+            return _goalLines = new(corner.X + columns[0] + 0.5, corner.X + columns[^1] + 0.5,
+                                    corner.Y + (rows[0] + rows[^1] + 1) / 2.0);
+        }
+    }
+    private GoalLines? _goalLines;
+    private bool _lookedForLines;
+
     // --- Markers ---
 
     /// <summary>Something marking a tile that isn't pixel art: a big picture from the markers folder, shrunk smoothly to
@@ -204,6 +230,7 @@ public sealed class SpriteLibrary(GraphicsDevice device, string folder) : IDispo
 
     public void Dispose()
     {
+        Goals.Dispose();
         foreach (var sprite in _sprites.Values)
             sprite.Texture.Dispose();
         _sprites.Clear();
