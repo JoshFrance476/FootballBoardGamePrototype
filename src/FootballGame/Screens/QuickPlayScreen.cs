@@ -5,10 +5,13 @@ using Microsoft.Xna.Framework;
 
 namespace FootballGame.Screens;
 
-/// <summary>A one-off match with the current settings: Play, who plays each team, each team's shirt, and the
-/// formation (each player's starting tile and actions).</summary>
+/// <summary>A one-off match with the current settings: Play, who plays each team, the shirts of each team's players
+/// and goalkeeper, and the formation (each player's starting tile and actions).</summary>
 public sealed class QuickPlayScreen : Screen
 {
+    // The shirts: a label for each team, then its players' and its goalkeeper's side by side
+    private const int ShirtWidth = 282, ShirtsLeft = 56, OutfieldLeft = 156, KeeperLeft = OutfieldLeft + ShirtWidth + 24;
+
     private string? _error;
 
     public QuickPlayScreen(App app) : base(app)
@@ -24,41 +27,48 @@ public sealed class QuickPlayScreen : Screen
                 Settings.Changed();
             });
 
-        IWidget[] Shirt(Team team, int top)
+        bool More() => App.Sprites.ShirtNames.Count > 1;
+        IWidget[] Shirt(Team team, bool keeper, int top)
         {
-            const int left = (Width - 520) / 2;
-            bool More() => App.Sprites.ShirtNames.Count > 1;
+            int left = keeper ? KeeperLeft : OutfieldLeft;
             return
             [
-                new RowLabel(new(left, top, 180, 46), $"{Settings.TeamNames[team]} shirt"),
-                new Button(new(left + 190, top + 3, 40, 40), "<", () => NextShirt(team, -1), enabled: More),
-                new ShirtPreview(App, new(left + 236, top, 238, 46), team),
-                new Button(new(left + 480, top + 3, 40, 40), ">", () => NextShirt(team, 1), enabled: More),
+                new Button(new(left, top + 3, 40, 40), "<", () => NextShirt(team, keeper, -1), enabled: More),
+                new ShirtPreview(App, new(left + 46, top, ShirtWidth - 92, 46), team, keeper),
+                new Button(new(left + ShirtWidth - 40, top + 3, 40, 40), ">", () => NextShirt(team, keeper, 1), enabled: More),
             ];
         }
+
+        IWidget[] Shirts(Team team, int top) =>
+        [
+            new RowLabel(new(ShirtsLeft, top, OutfieldLeft - ShirtsLeft - 8, 46), Settings.TeamNames[team]),
+            .. Shirt(team, keeper: false, top),
+            .. Shirt(team, keeper: true, top),
+        ];
 
         Widgets.AddRange([
             new Button(Row(0), "Play", () => App.Push(new GameScreen(App)), enabled: () => _error == null),
             new Button(Row(1), "Formation", () => App.Push(new FormationScreen(App))),
             Controller(Team.Home, 3),
             Controller(Team.Away, 4),
-            .. Shirt(Team.Home, 344),
-            .. Shirt(Team.Away, 396),
-            new Button(new(x, 460, w, h), "Back", Back),
+            .. Shirts(Team.Home, 366),
+            .. Shirts(Team.Away, 418),
+            new Button(new(x, 482, w, h), "Back", Back),
         ]);
     }
 
     protected override string Title => "Quick play";
 
-    /// <summary>The next (step 1) or previous (-1) shirt in assets/players/shirts for a team.</summary>
-    private void NextShirt(Team team, int step)
+    /// <summary>The next (step 1) or previous (-1) shirt in assets/players/shirts for a team's players or
+    /// its goalkeeper.</summary>
+    private void NextShirt(Team team, bool keeper, int step)
     {
         var shirts = App.Sprites.ShirtNames;
         if (shirts.Count == 0)
             return;
-        string current = App.Sprites.ShirtOr(Settings.TeamShirts[team]);
+        string current = App.Sprites.ShirtOr(Settings.ShirtsFor(keeper)[team]);
         int index = Math.Max(0, shirts.ToList().IndexOf(current));
-        Settings.TeamShirts[team] = shirts[HexMath.Mod(index + step, shirts.Count)];
+        Settings.ShirtsFor(keeper)[team] = shirts[HexMath.Mod(index + step, shirts.Count)];
         Settings.Changed();
     }
 
@@ -67,8 +77,10 @@ public sealed class QuickPlayScreen : Screen
     public override void Draw(Painter painter)
     {
         base.Draw(painter);
+        painter.Text("Players", (OutfieldLeft + ShirtWidth / 2, 350), 16, anchor: Anchor.Centre, bold: true);
+        painter.Text("Goalkeeper", (KeeperLeft + ShirtWidth / 2, 350), 16, anchor: Anchor.Centre, bold: true);
         if (_error != null)
-            painter.Wrapped("Can't play yet: " + _error, new(40, 510, Width - 80, Height - 515), colour: Settings.ErrorColour);
+            painter.Wrapped("Can't play yet: " + _error, new(40, 530, Width - 80, Height - 535), colour: Settings.ErrorColour);
     }
 }
 
@@ -77,12 +89,12 @@ internal sealed class RowLabel(Rectangle rect, string label) : IWidget
 {
     public bool Handle(InputEvent input) => false;
 
-    public void Draw(Painter painter) => painter.Text(label, (rect.Left, rect.Center.Y), anchor: Anchor.MidLeft);
+    public void Draw(Painter painter) => painter.Text(painter.Fit(label, rect.Width), (rect.Left, rect.Center.Y), anchor: Anchor.MidLeft);
 }
 
-/// <summary>A team's shirt on show: its picture, facing the team's way at a whole scale so the pixels stay
+/// <summary>A team's shirt, or its goalkeeper's, on show: its picture, facing the team's way at a whole scale so the pixels stay
 /// sharp, and its name. Not clickable.</summary>
-internal sealed class ShirtPreview(App app, Rectangle rect, Team team) : IWidget
+internal sealed class ShirtPreview(App app, Rectangle rect, Team team, bool keeper) : IWidget
 {
     public bool Handle(InputEvent input) => false;
 
@@ -96,7 +108,7 @@ internal sealed class ShirtPreview(App app, Rectangle rect, Team team) : IWidget
             painter.Text("No shirts in assets/players/shirts", rect.Center, 14, settings.FaintTextColour, Anchor.Centre);
             return;
         }
-        string name = sprites.ShirtOr(settings.TeamShirts[team]);
+        string name = sprites.ShirtOr(settings.ShirtsFor(keeper)[team]);
         var inner = rect;
         inner.Inflate(-3, -3);
         var box = painter.View.ToPixels(inner);

@@ -61,8 +61,14 @@ public sealed partial class Settings
     /// <summary>Which way each team's players face at kick-off.</summary>
     public PerTeam<int> TeamFacing { get; set; } = null!;
 
-    /// <summary>The name of a picture in assets/players/shirts.</summary>
+    /// <summary>What each team's outfield players wear: the name of a picture in assets/players/shirts.</summary>
     public PerTeam<string> TeamShirts { get; set; } = null!;
+
+    /// <summary>The same for each team's goalkeeper.</summary>
+    public PerTeam<string> KeeperShirts { get; set; } = null!;
+
+    /// <summary>The shirts for goalkeepers or for outfield players.</summary>
+    public PerTeam<string> ShirtsFor(bool keeper) => keeper ? KeeperShirts : TeamShirts;
 
     /// <summary>Kick-off positions and players.</summary>
     public PerTeam<List<PlayerSetup>> InitialSetup { get; set; } = null!;

@@ -213,7 +213,8 @@ public sealed class PitchPainter(Painter painter, Settings settings, SpriteLibra
     {
         if (layout.UsesArt)
         {
-            PlayerSprite(team, facing ?? Facing.Right, look).Draw(painter, painter.View.ToPixels(point), layout.ArtScale);
+            PlayerSprite(team, facing ?? Facing.Right, look, settings.ShirtsFor(keeper)[team])
+                .Draw(painter, painter.View.ToPixels(point), layout.ArtScale);
             return;
         }
         painter.Polygon(keeper ? settings.KeeperColours[team] : settings.TeamColours[team], Corners(point, HexSize));

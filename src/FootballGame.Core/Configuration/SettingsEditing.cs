@@ -12,7 +12,7 @@ public static partial class SettingsEditing
     /// PolishSettings are stored with replays.</summary>
     public static readonly IReadOnlyList<string> Editable =
     [
-        "TURNS_PER_TEAM", "CONTROLLERS", "TEAM_SHIRTS", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
+        "TURNS_PER_TEAM", "CONTROLLERS", "TEAM_SHIRTS", "KEEPER_SHIRTS", "AI_ENGINE", "AI_PLAN_SECONDS", "AI_THINK_SECONDS",
         "AI_MOVE_DELAY", "BOARD_COLS", "BOARD_ROWS", "KEEPER_BOX_RADIUS", "TACKLE_CHANCE",
         "TACKLE_ACTION_CHANCE",
         "START_AP_IN_POSSESSION", "START_AP_OUT_OF_POSSESSION", "TACKLE_AP", "FIRST_POSSESSION_AP",

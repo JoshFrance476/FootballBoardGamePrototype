@@ -150,7 +150,9 @@ public sealed partial class Replay
                 Role = player.Role,
                 Number = player.Number,
                 Look = Kits?.Looks.LastOrDefault(look => look.Team == player.Team && look.Number == player.Number).Look,
-                Shirt = Kits?.Shirts?[player.Team],
+                // Before goalkeepers had their own, they wore the same as their team
+                Shirt = (player.Role == PlayerSetup.Goalkeeper ? Kits?.KeeperShirts?[player.Team] : null)
+                        ?? Kits?.Shirts?[player.Team],
             };
 
         // Who had the ball when this turn started isn't stored, but the turn's first frame shows it

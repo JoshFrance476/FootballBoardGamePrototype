@@ -90,7 +90,7 @@ public sealed class Board
                     Role = player.Role ?? PlayerSetup.Outfield,
                     Number = player.Number,
                     Look = player.Look,
-                    Shirt = Settings.TeamShirts[team],
+                    Shirt = Settings.ShirtsFor(player.Role == PlayerSetup.Goalkeeper)[team],
                 };
     }
 

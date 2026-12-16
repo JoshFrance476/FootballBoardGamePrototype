@@ -179,7 +179,7 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
 ## Saved files
 
 - **Replays:** JSON, one file per match, in the format the Python game used.
-  Older files may lack `kits` or shirt numbers; they still load. Ask Josh before changing the format.
+  Older files may lack `kits`, shirt numbers or goalkeepers' shirts; they still load. Ask Josh before changing the format.
 - **Rankings** aren't saved: a new ladder starts each time.
 
 ## Drawing: rules to keep
@@ -223,7 +223,7 @@ Josh's decisions too. The rules are described in `Challenges.cs`.
   inside too, found by a 4-way flood fill from the edges (a diagonal fill leaks
   through pixel-art outlines).
 - **Players** are layered on one shared pivot: the team's shirt
-  (`TEAM_SHIRTS`), then the player's look (base, head, features, hair). The
+  (`TEAM_SHIRTS`, or `KEEPER_SHIRTS` for its goalkeeper), then the player's look (base, head, features, hair). The
   stack is flipped when they face left. Looks are saved in `INITIAL_SETUP`;
   missing parts are filled in at random, and so are missing shirt numbers.
 - **Draw order on the pitch:** the pitch picture, goal tints, shaded tiles, tile

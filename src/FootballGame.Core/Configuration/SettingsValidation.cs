@@ -191,8 +191,9 @@ public static class SettingsValidation
         foreach (var (team, controller) in settings.Controllers.Each())
             if (controller is not ("human" or "ai"))
                 throw Wrong($"CONTROLLERS[{Key(team)}] must be \"human\" or \"ai\"");
-        if (settings.TeamShirts.Home == "" || settings.TeamShirts.Away == "")
-            throw Wrong("TEAM_SHIRTS must give each team a shirt's name, e.g. {\"home\": \"shirt1\", \"away\": \"shirt2\"}");
+        foreach (var (name, shirts) in new[] { ("TEAM_SHIRTS", settings.TeamShirts), ("KEEPER_SHIRTS", settings.KeeperShirts) })
+            if (shirts.Home == "" || shirts.Away == "")
+                throw Wrong($"{name} must give each team a shirt's name, e.g. {{\"home\": \"shirt1\", \"away\": \"shirt2\"}}");
         if (settings.AiChaseBoost.Any(item => item.Key is not ("behind" or "level" or "ahead") || item.Value <= -1))
             throw Wrong("AI_CHASE_BOOST must look like {\"behind\": 0.75, \"level\": 0.25, \"ahead\": 0.0}, each above -1");
 

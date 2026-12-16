@@ -50,6 +50,7 @@ public class SettingsValidationTests
         ("AI_ENGINE", s => s.AiEngine = "psychic"),
         ("CONTROLLERS[\"away\"]", s => s.Controllers.Away = "cat"),
         ("TEAM_SHIRTS", s => s.TeamShirts.Home = ""),
+        ("KEEPER_SHIRTS", s => s.KeeperShirts.Away = ""),
         ("AI_CHASE_BOOST", s => s.AiChaseBoost["ahead"] = -1),
         ("(missing goal) (unknown gaol)", s => { s.AiWeights.Remove("goal"); s.AiWeights["gaol"] = 1; }),
         ("ATTACKING_GOAL[\"home\"]", s => s.AttackingGoal.Home = "up"),

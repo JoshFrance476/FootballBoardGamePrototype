@@ -61,10 +61,13 @@ public sealed class ReplayPitch
     public int? TurnLimit { get; init; }
 }
 
-/// <summary>How the players looked: each team's shirt, and each player's look by shirt number.</summary>
+/// <summary>How the players looked: each team's shirts, and each player's look by shirt number.</summary>
 public sealed class ReplayKits
 {
     public PerTeam<string>? Shirts { get; init; }
+
+    /// <summary>The goalkeepers' shirts. Null in replays from when they wore the same as their team.</summary>
+    public PerTeam<string>? KeeperShirts { get; init; }
     public List<ReplayLook> Looks { get; init; } = [];
 }
 

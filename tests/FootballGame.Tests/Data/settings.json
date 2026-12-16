@@ -361,6 +361,10 @@
     "1": 0.1,
     "2": 0.05
   },
+  "KEEPER_SHIRTS": {
+    "home": "shirt3",
+    "away": "shirt3"
+  },
   "LIGHT_BLUE": [130, 160, 255],
   "LIGHT_GREY": [200, 200, 200],
   "LIGHT_RED": [255, 140, 140],

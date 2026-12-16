@@ -53,8 +53,13 @@ public sealed partial class Replay
             if (tile.Player is { Look: { } look, Number: { } number } player
                 && (look.Base ?? look.Head ?? look.Features ?? look.Hair) != null)
                 looks.Add(new(player.Team, number, look));
-        var shirts = game.Settings.TeamShirts;
-        return new() { Shirts = new() { Home = shirts.Home, Away = shirts.Away }, Looks = looks };
+        static PerTeam<string> Copy(PerTeam<string> shirts) => new() { Home = shirts.Home, Away = shirts.Away };
+        return new()
+        {
+            Shirts = Copy(game.Settings.TeamShirts),
+            KeeperShirts = Copy(game.Settings.KeeperShirts),
+            Looks = looks,
+        };
     }
 
     /// <summary>What a frame stores about the position.</summary>

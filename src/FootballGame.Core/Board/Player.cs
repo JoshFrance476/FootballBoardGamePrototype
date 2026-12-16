@@ -19,7 +19,7 @@ public sealed class Player
 
     public PlayerLook? Look { get; init; }
 
-    /// <summary>The shirt picture they wear: their team's when they were placed.</summary>
+    /// <summary>The shirt picture they wear: their team's, or its goalkeeper's, when they were placed.</summary>
     public string? Shirt { get; init; }
 
     public bool IsKeeper => Role == PlayerSetup.Goalkeeper;
